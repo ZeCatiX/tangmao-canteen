@@ -800,9 +800,11 @@
                     <div id="cart-content" style="display:none;">
                         <div id="cart-table-body" style="display:flex;flex-direction:column;gap:20px;"></div>
                         <div class="d-flex justify-content-between align-items-center p-3" style="background:#fdf6f0;border-radius:8px;flex-wrap:wrap;gap:8px;">
-                            <div class="d-flex align-items-center gap-3">
+                            <div class="d-flex align-items-center gap-3 flex-wrap">
                                 <span style="color:var(--text-light);font-size:0.9rem;">共 <strong id="cart-total-items">0</strong> 件</span>
                                 <span style="color:var(--text-light);font-size:0.9rem;">合计：<strong id="cart-total-price" style="color:var(--primary-accent);font-size:1.2rem;">0</strong> 元</span>
+                                <!-- 总合计(2026-11-17): 已下单各轮+当前待加菜累计, 有已下单轮才亮出(否则与合计重复); 文案/数值由 renderCartLangAware 语言感知渲染 -->
+                                <span id="cart-grand-total" style="display:none;color:var(--text-light);font-size:0.9rem;"></span>
                             </div>
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <input type="text" id="cart-table-number" placeholder="选择桌号" style="width:84px;font-size:0.85rem;padding:4px 8px;border-radius:6px;border:1.5px solid var(--gold-light);" aria-label="桌号">
@@ -1300,7 +1302,7 @@
     </div>
 
     <script src="node_modules/bootstrap/dist/js/bootstrap.bundle.min.js" defer></script>
-    <script src="script.js?v=202611176v" defer></script>
+    <script src="script.js?v=20261117ml" defer></script>
     <script src="js/password-toggle.js?v=20260910" defer></script>
     <!-- 回到顶部按钮 -->
     <button id="back-to-top" onclick="scrollToTop()" title="回到顶部" aria-label="回到顶部">↑</button>
