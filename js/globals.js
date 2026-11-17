@@ -557,7 +557,7 @@ function roundLabelLang(s) {
 // 服务端推荐理由模板 → 英文（reasonFor/table_recommend.js 与单菜推荐），尾缀"AI 匹配度 X%"保留数字
 var REASON_EN = {
   '猫掌柜的招牌，来唐猫庭院必打卡': "The butler's check-in special at Tang Cat Courtyard",
-  '猫掌柜的看家推荐，撑得住场面的招牌菜': "The butler's signature pick — a true centerpiece",
+  '猫掌柜的看家推荐，压轴镇桌的招牌菜': "The butler's signature pick — a true centerpiece",
   '餐后甜口，席面收得漂亮': 'A sweet finish to close the feast',
   '主食收口，管饱又实惠': 'A filling staple, great value',
   '主食收口，分量正合适': 'A staple to round it off, just right',
@@ -780,7 +780,7 @@ var ZH_EN = {
   减少: '−',
   增加: '+',
   '猫掌柜的招牌，来唐猫庭院必打卡': "The butler's check-in special",
-  '猫掌柜的看家推荐，撑得住场面的招牌菜': "The butler's signature pick — a true centerpiece",
+  '猫掌柜的看家推荐，压轴镇桌的招牌菜': "The butler's signature pick — a true centerpiece",
   '餐后甜口，席面收得漂亮': 'A sweet finish to close the feast',
   '主食收口，管饱又实惠': 'A filling staple, great value',
   '主食收口，分量正合适': 'A staple to round it off, just right',
