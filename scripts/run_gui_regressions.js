@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 'use strict';
-// GUI 回归一键跑批(2026-11-12)
-// 顺序执行五份本地真实点击回归(puppeteer 真 Chrome, 不进 test:all——CI 无 Chrome):
+// GUI 回归一键跑批(2026-11-12; 2026-11-17 收编 rt6)
+// 顺序执行本地真实点击回归(puppeteer 真 Chrome, 不进 test:all——CI 无 Chrome):
 //   rt4_customer_clicks / rt4_admin_kitchen_clicks / rt5_user_lifecycle / rt5_admin_deep / rt5_mobile_tableqr
+//   / rt6_cart_round_marker(纯前端合成数据, 无真实订单)
 // 用法: node scripts/run_gui_regressions.js
 //   前置: 本地服务在线(pm2 tangmao) + tests/_chrome_path 可用
 //   日志: tests/gui_regression_logs/<日期>.log(gitignore, 追加写)
@@ -18,6 +19,7 @@ const SUITES = [
   'tests/rt5_user_lifecycle.test.js',
   'tests/rt5_admin_deep.test.js',
   'tests/rt5_mobile_tableqr.test.js',
+  'tests/rt6_cart_round_marker.test.js',
 ];
 const LOG_DIR = path.join(ROOT, 'tests', 'gui_regression_logs');
 
