@@ -43,6 +43,25 @@ function ingredientOf(name) {
   return null;
 }
 
+// 席面口径起售量（与客户端 js/globals.js minQtyOf / js/recommendation.js tableDefaultQtyOf 同源同规则）：
+// "X个起"的按个卖菜在席面里至少给到用餐人数（4人桌核桃包×4 而非起售的×3）；
+// 束缚型规格（4个/笼、3碗——"份"不可拆，无"起"字）不按人数补齐，仍为 1 份。
+// 2026-11-17 预算记账口径修正：此前服务端按 1 份记账、客户端显示按 max(起售量,人数) 归一化，
+// 加量差价无人预留 → 显示人均冲出所选档位（实证：家常版 13 道含核桃包+肉夹馍两道起售菜，
+// 服务端人均 83.75 → 客户端显示 92/96）。服务端必须按显示口径记账，选取/总价全部用记账价。
+function minQtyOf(dish) {
+  if (!dish) return 1;
+  const src = (dish.serving || '') + ' ' + (dish.description || '');
+  const m = src.match(/(\d+)\s*[个盒杯碗瓶只块份包袋听支罐]?起/);
+  return m ? Math.max(1, parseInt(m[1], 10)) : 1;
+}
+
+function tableQtyOf(dish, partySize) {
+  const min = minQtyOf(dish) || 1;
+  if (min <= 1) return 1;
+  return Math.min(99, Math.max(min, partySize || 0));
+}
+
 // 忌口入参归一：接受中文名（海鲜/花生/鸡蛋/大豆/麸质）或键名，返回去重键数组
 function normalizeAllergies(list) {
   const keys = new Set();
@@ -143,6 +162,9 @@ function sortValue(d, prefer, prevPenalty) {
 function pickFromPool(queue, quota, softCap, state, opts = {}) {
   const allowOver = opts.allowOver !== false;
   const priceCap = opts.priceCap;
+  // priceOf：预算记账价访问器（起售菜=单价×席面数量；默认单价）——fits/加账/限价全部用记账价，
+  // 排序仍用单价（池队列在进入本函数前已排好）
+  const priceOf = opts.priceOf || ((d) => Number(d.price) || 0);
   // priceStrict：超均价的候选一律让位（哪怕池里没有更低价也不破例）。
   // 热/冷/主食池用严格模式——否则价格断层（如 28 与 32 元之间无菜）时，
   // 天价/偏贵菜会以"找不到更便宜"破例入选，一口吃掉后续槽位的预算。
@@ -155,20 +177,20 @@ function pickFromPool(queue, quota, softCap, state, opts = {}) {
   const take = (d) => {
     taken.push(d);
     state.usedIds.add(d.id);
-    state.total += Number(d.price) || 0;
+    state.total += priceOf(d);
     state.spiceCount[d.spiciness] = (state.spiceCount[d.spiciness] || 0) + 1;
     const ing = ingredientOf(d.name);
     if (ing) state.ingSeen.add(ing);
   };
   const fits = (d) => {
     if (state.usedIds.has(d.id)) return false;
-    return state.total + (Number(d.price) || 0) <= softCap;
+    return state.total + priceOf(d) <= softCap;
   };
   for (let i = 0; i < queue.length && taken.length < quota;) {
     const d = queue[i];
     if (!fits(d)) { i++; continue; }
-    if (priceCap !== undefined && (Number(d.price) || 0) > priceCap) {
-      const hasCheaper = queue.some((x, j) => j > i && fits(x) && (Number(x.price) || 0) <= priceCap);
+    if (priceCap !== undefined && priceOf(d) > priceCap) {
+      const hasCheaper = queue.some((x, j) => j > i && fits(x) && priceOf(x) <= priceCap);
       if (priceStrict || hasCheaper) { i++; continue; }
     }
     const rest = queue.slice(i + 1);
@@ -184,7 +206,7 @@ function pickFromPool(queue, quota, softCap, state, opts = {}) {
   while (queue.length && taken.length < quota) {
     const d = queue.shift();
     if (state.usedIds.has(d.id)) continue;
-    if (state.total + (Number(d.price) || 0) > softCap) overBudget = true;
+    if (state.total + priceOf(d) > softCap) overBudget = true;
     take(d);
   }
   return { taken, overBudget };
@@ -225,6 +247,13 @@ function reasonFor(dish, pool, variant, partySize) {
 // reservedExtras：预算外固定项（如按人数自动配的米饭）——先从预算里预留，保证含米饭的人均仍落在所选档位内。
 function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
   const sets = [];
+  // 席面记账价：起售菜按 max(起售量, 人数) 计价（与客户端显示归一化同口径，2026-11-17）。
+  // 排序话术仍用单价；预算/限价/总价全用记账价。
+  const effPriceOf = (d) => {
+    const p = Number(d.price) || 0;
+    return Math.round(p * tableQtyOf(d, partySize) * 100) / 100;
+  };
+  const priceOf = effPriceOf;
   // 跨套差异化：前一套选过的菜在后一套降权（降权不排除），让家常/宴请/打卡真正拉开差距
   const prevPenalty = new Map();
   for (const variant of VARIANTS) {
@@ -268,16 +297,16 @@ function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
       const src = k === 'hotMeat' ? hotMeatDishes : k === 'hotVeg' ? hotVegDishes : pools[k];
       queues[k] = src.slice().sort((a, b) => sortValue(b, variant.prefer, prevPenalty) - sortValue(a, variant.prefer, prevPenalty));
     }
-    // 地板价封顶 35%：唯一荤菜若为天价菜，地板价会让它抢走大半预算——封顶后退回素菜补位
+    // 地板价封顶 35%：唯一荤菜若为天价菜，地板价会让它抢走大半预算——封顶后退回素菜补位（记账价口径）
     const hotMeatFloor = hotMeatDishes.length
-      ? Math.min(Math.min(...hotMeatDishes.map(x => Number(x.price) || 0)), Math.round(softCap * 0.35))
+      ? Math.min(Math.min(...hotMeatDishes.map(effPriceOf)), Math.round(softCap * 0.35))
       : 0;
     const picked = [];
     let overBudget = false;
     const totalQuota = quotas.hotMeat + quotas.hotVeg + quotas.signature + quotas.cold + quotas.staple;
-    // 全场最低菜价：用于给未填槽位留保底预算（reservation）
+    // 全场最低菜价（记账价）：用于给未填槽位留保底预算（reservation）
     let minPrice = Infinity;
-    for (const k of ['cold', 'hot', 'signature', 'staple']) for (const x of pools[k]) { const p = Number(x.price) || 0; if (p > 0 && p < minPrice) minPrice = p; }
+    for (const k of ['cold', 'hot', 'signature', 'staple']) for (const x of pools[k]) { const p = effPriceOf(x); if (p > 0 && p < minPrice) minPrice = p; }
     if (!Number.isFinite(minPrice)) minPrice = 0;
     // 进度循环补选：每个未满配额的池在每轮都获得重试机会——
     // 早期因预算跳过的槽位，后续轮次预算判断变化后仍能补上，槽位不会永久死亡。
@@ -299,7 +328,7 @@ function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
         // 荤子队列地板价 = 池内最便宜荤菜：保证每席至少的荤菜不因均价制饿死
         if (k === 'hotMeat' && hotMeatFloor > 0) priceCap = Math.max(priceCap, hotMeatFloor);
         // 招牌是必点项走非严格（无更低价可破例）；其余池严格限价防价格断层破例
-        const r = pickFromPool(queues[k], 1, softCap, state, { allowOver: false, priceCap, priceStrict: k !== 'signature' });
+        const r = pickFromPool(queues[k], 1, softCap, state, { allowOver: false, priceCap, priceStrict: k !== 'signature', priceOf });
 
         r.taken.forEach(d => { picked.push({ dish: d, pool: poolOut(k) }); pickedCount[k]++; progressed = true; });
       }
@@ -310,9 +339,9 @@ function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
       const r = { any: false };
       for (const k of poolOrder) {
         if (pickedCount[k] >= quotas[k] || !queues[k].length) continue;
-        // 补结构按最便宜优先——质量已在主循环按得分表达，这里只负责把结构填满
-        const q = queues[k].slice().sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
-        const pr = pickFromPool(q, 1, softCap, state, { allowOver: false, ignoreHeuristics: true });
+        // 补结构按最便宜优先（记账价）——质量已在主循环按得分表达，这里只负责把结构填满
+        const q = queues[k].slice().sort((a, b) => effPriceOf(a) - effPriceOf(b));
+        const pr = pickFromPool(q, 1, softCap, state, { allowOver: false, ignoreHeuristics: true, priceOf });
         pr.taken.forEach(d => { picked.push({ dish: d, pool: poolOut(k) }); pickedCount[k]++; r.any = true; });
       }
       if (!r.any) break;
@@ -329,7 +358,7 @@ function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
         .sort((a, b) => sortValue(b.dish, variant.prefer, prevPenalty) - sortValue(a.dish, variant.prefer, prevPenalty));
       for (const e of rest) {
         if (safetyRounds++ > 80) break;
-        const price = Number(e.dish.price) || 0;
+        const price = effPriceOf(e.dish);
         if (price <= 0 || state.total + price > softCap) continue;
         state.usedIds.add(e.dish.id);
         state.total += price;
@@ -346,10 +375,10 @@ function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
         const src = k === 'hotMeat' ? hotMeatDishes : k === 'hotVeg' ? hotVegDishes : queues[k];
         for (const x of src) if (!restMap.has(x.id) && !state.usedIds.has(x.id)) restMap.set(x.id, { dish: x, pool: poolOut(k) });
       }
-      const rest = [...restMap.values()].sort((a, b) => (Number(a.dish.price) || 0) - (Number(b.dish.price) || 0));
+      const rest = [...restMap.values()].sort((a, b) => effPriceOf(a.dish) - effPriceOf(b.dish));
       for (const e of rest) {
         if (state.total >= bandFloor) break;
-        const price = Number(e.dish.price) || 0;
+        const price = effPriceOf(e.dish);
         if (price <= 0 || state.total + price > softCap) continue;
         state.usedIds.add(e.dish.id);
         state.total += price;
@@ -361,13 +390,13 @@ function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
     if (hotPicks.length >= 2 && !hotPicks.some(p => isMeaty(p.dish)) && pools.hot.length) {
       const meats = pools.hot.filter(d => !state.usedIds.has(d.id) && isMeaty(d))
         .sort((a, b) => (b._score || 0) - (a._score || 0));
-      const vegs = hotPicks.slice().sort((a, b) => (Number(a.dish.price) || 0) - (Number(b.dish.price) || 0));
+      const vegs = hotPicks.slice().sort((a, b) => effPriceOf(a.dish) - effPriceOf(b.dish));
       let swapped = false;
       for (const vp of vegs) {
         if (swapped) break;
-        const vpPrice = Number(vp.dish.price) || 0;
+        const vpPrice = effPriceOf(vp.dish);
         for (const mc of meats) {
-          const mcPrice = Number(mc.price) || 0;
+          const mcPrice = effPriceOf(mc);
           if (state.total - vpPrice + mcPrice <= softCap) {
             state.usedIds.delete(vp.dish.id);
             state.usedIds.add(mc.id);
@@ -386,10 +415,10 @@ function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
     const hardDishTotal = targetPerPerson * partySize * 1.05;
     if (state.total > hardDishTotal) {
       const byWorst = picked.slice().sort((a, b) =>
-        ((a.dish._score || 0) - (b.dish._score || 0)) || ((Number(b.dish.price) || 0) - (Number(a.dish.price) || 0)));
+        ((a.dish._score || 0) - (b.dish._score || 0)) || (effPriceOf(b.dish) - effPriceOf(a.dish)));
       for (const p of byWorst) {
         if (state.total <= hardDishTotal || picked.length <= 3) break;
-        const price = Number(p.dish.price) || 0;
+        const price = effPriceOf(p.dish);
         if (price <= 0) continue;
         state.total -= price;
         picked.splice(picked.indexOf(p), 1);
@@ -505,6 +534,8 @@ module.exports = {
   VARIANTS,
   PREF_VOCABS,
   ingredientOf,
+  minQtyOf,
+  tableQtyOf,
   normalizeAllergies,
   isMeaty,
   filterByReligion,

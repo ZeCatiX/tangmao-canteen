@@ -603,7 +603,13 @@ test('API: 米饭按人数自动配——autoItems 计入总价', async () => {
       const rice = s.autoItems[0];
       assert.ok(rice.name.includes('米饭'), '自动搭配应为米饭');
       assert.equal(rice.qty, 4, '按人数配份数');
-      const dishSum = s.dishes.reduce((sum, x) => sum + x.price, 0);
+      // 席面口径(2026-11-17): "X个起"的按个卖菜按 max(起售量,人数) 计入总价, 与明细复算同口径
+      const qtyOf = (x) => {
+        const m = ((x.serving || '') + ' ' + (x.description || '')).match(/(\d+)\s*[个盒杯碗瓶只块份包袋听支罐]?起/);
+        const min = m ? Math.max(1, parseInt(m[1], 10)) : 1;
+        return min > 1 ? Math.min(99, Math.max(min, 4)) : 1;
+      };
+      const dishSum = s.dishes.reduce((sum, x) => sum + x.price * qtyOf(x), 0);
       assert.equal(s.totalPrice, Math.round((dishSum + rice.price * rice.qty) * 100) / 100, '总价应含米饭');
     }
   }
