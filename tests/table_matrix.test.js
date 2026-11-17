@@ -28,6 +28,14 @@ async function gen(body) {
   return { status: r.status, data: await r.json() };
 }
 
+// 席面口径数量(与服务端 table_recommend.tableQtyOf 同规则): "X个起"按 max(起售量,人数) 计入总价
+// (2026-11-17 起售菜加量记账口径修正——总价含加量差价, 明细复算必须同口径)
+function tableQtyOfResp(x, N) {
+  const m = ((x.serving || '') + ' ' + (x.description || '')).match(/(\d+)\s*[个盒杯碗瓶只块份包袋听支罐]?起/);
+  const min = m ? Math.max(1, parseInt(m[1], 10)) : 1;
+  return min > 1 ? Math.min(99, Math.max(min, N)) : 1;
+}
+
 // 通用不变量校验（场景名、响应、入参）
 function assertInvariants(name, data, body) {
   const N = body.partySize;
@@ -37,7 +45,8 @@ function assertInvariants(name, data, body) {
     const ids = s.dishes.map((x) => x.id);
     assert.equal(new Set(ids).size, ids.length, name + '/' + s.style + ': 套内菜品重复');
     const sum =
-      s.dishes.reduce((a, x) => a + x.price, 0) + (s.autoItems || []).reduce((a, x) => a + x.price * x.qty, 0);
+      s.dishes.reduce((a, x) => a + x.price * tableQtyOfResp(x, N), 0) +
+      (s.autoItems || []).reduce((a, x) => a + x.price * x.qty, 0);
     assert.ok(Math.abs(sum - s.totalPrice) < 0.01, name + '/' + s.style + ': 总价与明细不符');
     assert.ok(
       Math.abs(s.perPerson - Math.round((s.totalPrice / N) * 100) / 100) < 0.02,
