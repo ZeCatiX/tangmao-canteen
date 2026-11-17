@@ -198,7 +198,7 @@ function reasonFor(dish, pool, variant, partySize) {
   if (pool === 'signature') {
     return variant && variant.key === 'checkin'
       ? '猫掌柜的招牌，来唐猫庭院必打卡'
-      : '猫掌柜的看家推荐，压轴镇桌的招牌菜';
+      : '猫掌柜的看家推荐，本店招牌菜';
   }
   if (pool === 'staple') {
     // 小吃池三种口吻：面点主食收口、糕点酸奶餐后甜口、其余是席面的烟火气
