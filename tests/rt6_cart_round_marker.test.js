@@ -70,6 +70,35 @@ async function main() {
   }, cartKey);
   ok('C1 英文态分割线 "To add · Round 2 · current"', c.indexOf('Round 2') >= 0 && c.indexOf('current') >= 0, c);
 
+  // 场景D: 总合计 = 已下单各轮 + 当前待加菜(2026-11-17 用户需求)
+  const d = await page.evaluate((ck) => {
+    saveCart([{ id: 1, name: '回归加菜', qty: 2, price: 5 }]); // 待加菜 10.00
+    // 已结算 2 轮: 3.00 + 15.50 → 总合计应为 28.50
+    sessionStorage.setItem('lastOrderRounds', JSON.stringify([
+      { round: 1, label: '第1轮点餐', time: '21:00', items: [{ id: 1, name: 'a', qty: 1, price: 3 }], total: 3 },
+      { round: 2, label: '第2轮加菜', time: '21:30', items: [{ id: 2, name: 'b', qty: 1, price: 15.5 }], total: 15.5 }
+    ]));
+    showCart();
+    const zh = (document.getElementById('cart-grand-total') || {}).textContent || '';
+    const zhVisible = !!document.getElementById('cart-grand-total') && document.getElementById('cart-grand-total').style.display !== 'none';
+    menuLang = 'en';
+    renderCartLangAware();
+    const enTxt = (document.getElementById('cart-grand-total') || {}).textContent || '';
+    menuLang = 'zh';
+    renderCartLangAware();
+    return { zh, zhVisible, enTxt };
+  }, cartKey);
+  ok('D1 总合计中文态 28.50(3+15.5+待加菜10)', d.zhVisible && d.zh.indexOf('28.50') >= 0 && d.zh.indexOf('总合计') >= 0, d.zh);
+  ok('D2 总合计英文态 Grand total ¥28.50', d.enTxt.indexOf('Grand total') >= 0 && d.enTxt.indexOf('28.50') >= 0, d.enTxt);
+
+  // 场景E: 无已下单轮时总合计隐藏(与合计重复不亮出)
+  const e2 = await page.evaluate((ck) => {
+    sessionStorage.removeItem('lastOrderRounds');
+    showCart();
+    return document.getElementById('cart-grand-total').style.display;
+  }, cartKey);
+  ok('E1 无已下单轮时总合计隐藏', e2 === 'none', 'display=' + e2);
+
   // 无页面 JS 错误
   ok('无页面 JS 错误', errs.length === 0, errs.join(' | ').slice(0, 200));
 

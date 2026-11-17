@@ -110,6 +110,25 @@ window.renderCartLangAware = function () {
       divSpan.textContent = en ? 'To add' : '待加菜';
     }
   }
+  // 总合计(2026-11-17): 已下单各轮 + 当前待加菜累计; 无已下单轮时隐藏(与合计重复)
+  const gt = document.getElementById('cart-grand-total');
+  if (gt) {
+    let rd2 = [];
+    try {
+      rd2 = JSON.parse(ssGet('lastOrderRounds') || '[]');
+    } catch (e) {}
+    const roundsTotal = rd2.reduce(function (s, r) {
+      return s + (parseFloat(r.total) || 0);
+    }, 0);
+    const pendingTotal = (typeof getCart === 'function' ? getCart() : []).reduce(function (s, x) {
+      return s + (parseFloat(x.price) || 0) * (x.qty || 1);
+    }, 0);
+    const grand = Math.round((roundsTotal + pendingTotal) * 100) / 100;
+    gt.style.display = rd2.length > 0 ? '' : 'none';
+    gt.innerHTML = en
+      ? 'Grand total (incl. ordered): <strong style="color:var(--gold);font-size:1.05rem;">¥' + grand.toFixed(2) + '</strong>'
+      : '总合计(含已下单)：<strong style="color:var(--gold);font-size:1.05rem;">' + grand.toFixed(2) + '</strong> 元';
+  }
   const banner = document.getElementById('cart-order-banner');
   if (banner) {
     if (ltB && loB && lotB === ltB) {
