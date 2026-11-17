@@ -175,8 +175,9 @@ async function main() {
   const qtyBefore = await page.evaluate(() => document.getElementById('cart-total-items').textContent.trim());
   const rowOp = await page.evaluate(() => {
     const plus = document.querySelector('#cart-table-body .cart-qty-plus');
-    if (!plus) return { hit: false, rows: document.querySelectorAll('#cart-table-body tr').length };
-    const input = plus.closest('tr').querySelector('.cart-qty-input');
+    // 购物车已卡片化(2026-11-12): 条目容器是 .cart-item-card, 不再有 tr(2026-11-17 修正过时选择器)
+    if (!plus) return { hit: false, rows: document.querySelectorAll('#cart-table-body .cart-item-card').length };
+    const input = plus.closest('.cart-item-card').querySelector('.cart-qty-input');
     const before = input ? input.value : null;
     plus.click();
     return { hit: true, id: plus.dataset.id, before };
