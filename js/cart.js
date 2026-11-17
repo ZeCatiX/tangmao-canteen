@@ -94,6 +94,22 @@ window.renderCartLangAware = function () {
   const ltB = ssGet('lockedTable') || '',
     loB = ssGet('lastOrderId') || '',
     lotB = ssGet('lastOrderTable') || '';
+  // 分割线语义(2026-11-17): 加菜进行中时待加菜区即当前轮, 分割线标注下一轮轮次; 无待加菜回落纯"待加菜"
+  const divSpan = document.querySelector('#settled-divider span');
+  if (divSpan) {
+    const pendingCnt = (typeof getCart === 'function' ? getCart() : []).length;
+    if (pendingCnt > 0) {
+      let rd = [];
+      try {
+        rd = JSON.parse(ssGet('lastOrderRounds') || '[]');
+      } catch (e) {}
+      divSpan.textContent = en
+        ? 'To add · Round ' + (rd.length + 1) + ' · current'
+        : '待加菜 · 第' + (rd.length + 1) + '轮 · 当前轮';
+    } else {
+      divSpan.textContent = en ? 'To add' : '待加菜';
+    }
+  }
   const banner = document.getElementById('cart-order-banner');
   if (banner) {
     if (ltB && loB && lotB === ltB) {
@@ -219,7 +235,7 @@ window.renderCartLangAware = function () {
       : '订单 #' + (loB || '-') + ' · 桌号 ' + (lotB || '-') + ' · 共 ' + totalItems + ' 件 · ' + totalYuan + ' 元';
   }
 };
-function renderRoundsHTML(rounds) {
+function renderRoundsHTML(rounds, hasPending) {
   if (!rounds || !rounds.length) {
     return '';
   }
@@ -229,7 +245,9 @@ function renderRoundsHTML(rounds) {
   let html = normal
     .map((o) => {
       const r = o.r,
-        cur = o.i === lastIdx;
+        // "当前轮"=正在攒单的轮(购物车待加菜区), 不是"数组最后一轮"(2026-11-17):
+        // 加菜进行中时所有已结算轮都是过去轮, 只有购物车清空(刚结算完/回看)时最后一轮才是当前轮
+        cur = o.i === lastIdx && !hasPending;
       return (
         '<div style="border-left:2px solid ' +
         (cur ? 'var(--gold)' : 'rgba(201,169,110,0.25)') +
@@ -742,7 +760,7 @@ function showCart() {
     // 回执头文案由 renderCartLangAware 语言感知渲染(此处只管可见性)
     const sl = document.getElementById('settled-list');
     if (sl) {
-      sl.innerHTML = renderRoundsHTML(rounds);
+      sl.innerHTML = renderRoundsHTML(rounds, cart.length > 0);
     }
   } else {
     if (sSec) {
