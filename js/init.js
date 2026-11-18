@@ -481,7 +481,8 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     const drinks = e.target.closest('.table-drinks-btn');
     if (drinks) {
-      gotoDrinksCategory(parseInt(drinks.dataset.set));
+      // 2026-11-19: 跳转菜单页改为弹窗直选(选完即回, 免页面往返)
+      openDrinksModal(parseInt(drinks.dataset.set));
       return;
     }
   });

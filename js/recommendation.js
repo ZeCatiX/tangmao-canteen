@@ -1558,6 +1558,186 @@ function closeSwapModal() {
   const modal = document.getElementById('swap-modal');
   if (modal) modal.style.display = 'none';
 }
+// ═══ 席面配饮弹窗(2026-11-19): 去选饮品从跳转菜单页改为弹窗直选(用户反馈跳转体验差) ═══
+// 候选=全部在售饮品, 数据源 window.dishData 本地零请求; 按子系列 tags(特调/花酒/茶饮/一醉千年/葡萄酒/液体面包/缤纷)分段;
+// 加入前设 tableDrinksMode=si → addToCart 自动登记 chosenDrinkIds(globals.js 既有链路), 席面卡已选饮品行/总计实时联动;
+// 已选行在弹窗内显示 −/数量/＋ 步进(购物车为真相源), 数量到 0 移除并撤登记; 关闭弹窗时 tableDrinksMode 复位,
+// 之后在菜单页手动加购饮品不再被挂到席面(保持既有行为)。
+const DRINK_SUB_EMOJI = {
+  特调饮品: '🍸',
+  花酒天地: '🥂',
+  茶饮: '🍵',
+  一醉千年: '🏺',
+  葡萄酒: '🍷',
+  液体面包: '🍺',
+  缤纷饮品: '🍹',
+};
+const DRINK_SUBS_LIST = Object.keys(DRINK_SUB_EMOJI);
+function openDrinksModal(si) {
+  const s = window.tableSets && window.tableSets[si];
+  if (!s) return;
+  // 弹窗打开即进入配饮模式: 期间任何饮品加购自动挂到本席
+  tableDrinksMode = si;
+  let modal = document.getElementById('drinks-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'drinks-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.style.cssText =
+      'position:fixed;inset:0;z-index:1040;display:none;align-items:center;justify-content:center;background:rgba(20,10,5,0.62);';
+    modal.innerHTML =
+      '<div style="background:var(--cream,#fdf6f0);border:1.5px solid var(--gold,#c9a96e);border-radius:14px;width:min(560px,92vw);max-height:82vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,0.4);">' +
+      '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;border-bottom:1px solid rgba(201,169,110,0.35);gap:10px;">' +
+      '<div><div style="font-family:\'Noto Serif SC\',serif;font-weight:600;font-size:1.02rem;color:var(--primary);">🍹 ' +
+      L('配饮品', 'Pick drinks') +
+      '</div>' +
+      '<div style="font-size:0.78rem;color:var(--text-light);">' +
+      L('为', 'For') +
+      ' <strong id="drinks-modal-set"></strong> ' +
+      L('选饮品 · 已选件数实时计入席面总计', '· picks count into the feast total live') +
+      '</div></div>' +
+      '<button id="drinks-modal-close" aria-label="关闭" style="background:transparent;border:1px solid rgba(201,169,110,0.5);border-radius:50%;width:30px;height:30px;color:var(--text);font-size:1rem;cursor:pointer;flex:0 0 auto;">×</button>' +
+      '</div>' +
+      '<div id="drinks-modal-list" style="overflow-y:auto;padding:6px 14px 12px;"></div>' +
+      '</div>';
+    document.body.appendChild(modal);
+    modal.addEventListener('click', function (e) {
+      if (e.target === modal) closeDrinksModal();
+    });
+    document.getElementById('drinks-modal-close').addEventListener('click', closeDrinksModal);
+  }
+  document.getElementById('drinks-modal-set').textContent = '「' + s.style + '」';
+  modal.style.display = 'flex';
+  const listBox = document.getElementById('drinks-modal-list');
+  const tileOf = function (d) {
+    const url = d.image_url || '';
+    if (url && (url.indexOf('/') === 0 || url.indexOf('http') === 0)) {
+      return (
+        '<img src="' +
+        esc(url) +
+        '" alt="' +
+        esc(dishNameOf(d)) +
+        '" loading="lazy" style="width:42px;height:42px;border-radius:8px;object-fit:cover;flex:0 0 auto;">'
+      );
+    }
+    return (
+      '<span style="width:42px;height:42px;border-radius:8px;background:rgba(201,169,110,0.15);display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;flex:0 0 auto;">' +
+      esc(url || '🍹') +
+      '</span>'
+    );
+  };
+  const renderRows = function () {
+    const cart = getCart();
+    const qtyOf = function (id) {
+      const hit = cart.find(function (x) {
+        return x.id === id;
+      });
+      return hit ? hit.qty || 1 : 0;
+    };
+    // 分段: 按 SUBS 系列标签, 无标签归"其他饮品"
+    const groups = {};
+    const order = [];
+    (typeof dishData !== 'undefined' ? dishData : []).forEach(function (d) {
+      if (d.category !== '飲品与酒水' || d.is_active === false || d.is_sold_out === true) return;
+      const sub = (d.tags && d.tags.find(function (t) { return DRINK_SUB_EMOJI[t]; })) || L('其他饮品', 'Other drinks');
+      if (!groups[sub]) {
+        groups[sub] = [];
+        order.push(sub);
+      }
+      groups[sub].push(d);
+    });
+    order.sort(function (a, b) {
+      const ia = DRINK_SUB_EMOJI[a] ? DRINK_SUBS_LIST.indexOf(a) : 99;
+      const ib = DRINK_SUB_EMOJI[b] ? DRINK_SUBS_LIST.indexOf(b) : 99;
+      return ia - ib;
+    });    let html = '';
+    order.forEach(function (sub) {
+      const g = groups[sub];
+      if (!g.length) return;
+      html +=
+        '<div style="display:flex;align-items:center;gap:8px;padding:12px 2px 6px;">' +
+        '<span style="font-size:0.74rem;color:var(--gold);letter-spacing:2px;font-weight:600;white-space:nowrap;">' +
+        (DRINK_SUB_EMOJI[sub] || '🍹') +
+        ' ' +
+        esc(sub) +
+        '</span>' +
+        '<span style="flex:1;border-top:1px dashed rgba(201,169,110,0.35);"></span>' +
+        '</div>';
+      g.forEach(function (d) {
+        const q = qtyOf(d.id);
+        const chosen = q > 0;
+        html +=
+          '<div class="drinks-candidate-row" data-id="' +
+          d.id +
+          '" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px dashed rgba(201,169,110,0.3);">' +
+          tileOf(d) +
+          '<div style="flex:1;min-width:0;">' +
+          '<div style="font-weight:600;font-size:0.9rem;">' +
+          esc(dishNameOf(d)) +
+          '</div>' +
+          (d.serving ? '<div style="font-size:0.72rem;color:var(--text-light);">' + esc(d.serving) + '</div>' : '') +
+          '</div>' +
+          '<div class="dish-name-serif" style="color:var(--primary-accent);font-size:0.92rem;flex:0 0 auto;margin-left:auto;">' +
+          esc(formatPrice(d)) +
+          '</div>' +
+          '<div style="flex:0 0 auto;width:96px;display:flex;align-items:center;justify-content:flex-end;gap:4px;">' +
+          (chosen
+            ? '<button class="btn btn-sm drinks-step-btn" data-id="' +
+              d.id +
+              '" data-d="-1" title="减少" style="width:28px;height:28px;line-height:1;padding:0;border-radius:50%;background:transparent;border:1px solid var(--gold);color:var(--gold);font-size:0.95rem;">−</button>' +
+              '<span style="min-width:30px;text-align:center;font-size:0.95rem;font-weight:600;">' +
+              q +
+              '</span>' +
+              '<button class="btn btn-sm drinks-step-btn" data-id="' +
+              d.id +
+              '" data-d="1" title="增加" style="width:28px;height:28px;line-height:1;padding:0;border-radius:50%;background:var(--gold);border:none;color:#fff;font-size:0.95rem;">＋</button>'
+            : '<button class="btn btn-sm drinks-add-btn" data-id="' +
+              d.id +
+              '" style="background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:2px 14px;font-size:0.75rem;font-weight:600;white-space:nowrap;">' +
+              L('加入', 'Add') +
+              '</button>') +
+          '</div>' +
+          '</div>';
+      });
+    });
+    listBox.innerHTML = html;
+    // 行内动作: 加入/步进复用既有链路(addToCart 登记 chosenDrinkIds / changeTableDrinkQty 含总价重算),
+    // 再 recalc + renderTableSets 让席面行与总计联动
+    listBox.querySelectorAll('.drinks-add-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const d = (typeof dishData !== 'undefined' ? dishData : []).find(function (x) { return x.id === parseInt(b.dataset.id, 10); });
+        if (!d) return;
+        addToCart(d, 1);
+        recalcTableSetTotalsAll();
+        renderRows();
+        if (typeof renderTableSets === 'function') renderTableSets();
+      });
+    });
+    listBox.querySelectorAll('.drinks-step-btn').forEach(function (b) {
+      b.addEventListener('click', function () {
+        const id = parseInt(b.dataset.id, 10);
+        const delta = parseInt(b.dataset.d, 10);
+        changeTableDrinkQty(id, delta);
+        // 数量减到 0 时 changeTableDrinkQty 走 removeFromCart(不含 chosenDrinkIds 清理)——补撤登记
+        const still = getCart().find(function (x) { return x.id === id; });
+        if (!still && window.tableSets && window.tableSets[si]) {
+          const ss = window.tableSets[si];
+          ss.chosenDrinkIds = (ss.chosenDrinkIds || []).filter(function (x) { return x !== id; });
+        }
+        renderRows();
+        if (typeof renderTableSets === 'function') renderTableSets();
+      });
+    });
+  };
+  renderRows();
+}
+function closeDrinksModal() {
+  const modal = document.getElementById('drinks-modal');
+  if (modal) modal.style.display = 'none';
+  // 复位配饮模式: 之后在菜单页手动加购饮品不再挂到席面(保持既有行为)
+  tableDrinksMode = null;
+}
 function setTableRiceQty(si, qty) {
   // 米饭步进：人数只是默认值，加减自由；下限 0（不加），上限 30 仅防误触。
   // 总价/人均按 菜品合计+米饭 重算（换单道的价差已含在菜品价里），人均仍按人数均摊。
