@@ -622,7 +622,7 @@ function displayRecommendations() {
               thumb +
               '" onclick="showDishDetail(' +
               d.id +
-              ')" style="width:160px;height:160px;border-radius:12px;object-fit:cover;margin-left:12px;vertical-align:middle;cursor:pointer;" title="' +
+              ', true)" style="width:160px;height:160px;border-radius:12px;object-fit:cover;margin-left:12px;vertical-align:middle;cursor:pointer;" title="' +
               (menuLang === 'en' ? 'View photo' : '查看大图') +
               '" alt="' +
               esc(d.name) +
@@ -636,7 +636,7 @@ function displayRecommendations() {
         : d.image_url
           ? '<span class="dish-emoji" onclick="showDishDetail(' +
             d.id +
-            ')" style="font-size:3.5rem;vertical-align:middle;margin-left:12px;cursor:pointer;" title="' +
+            ', true)" style="font-size:3.5rem;vertical-align:middle;margin-left:12px;cursor:pointer;" title="' +
             (menuLang === 'en' ? 'View details' : '查看详情') +
             '">' +
             esc(d.image_url) +
@@ -1015,13 +1015,13 @@ function renderTableSets() {
               '<div class="d-flex align-items-center gap-2 py-2 tsc-row" style="border-bottom:1px solid rgba(201,169,110,0.14);">' +
               '<span style="cursor:pointer;flex:0 0 auto;" title="查看详情" onclick="showDishDetail(' +
               d.id +
-              ')">' +
+              ', true)">' +
               dishImg(d.image_url, 52, d.name) +
               '</span>' +
               '<div class="flex-grow-1 tsc-name" style="min-width:0;">' +
               '<div class="dish-name-serif" onclick="showDishDetail(' +
               d.id +
-              ')" style="cursor:pointer;" title="查看详情">' +
+              ', true)" style="cursor:pointer;" title="查看详情">' +
               esc(dishNameOf(d)) +
               '<span class="ms-2" style="font-size:0.73rem;color:var(--text-light);">' +
               esc(catNameOf(d.category)) +
@@ -1064,13 +1064,13 @@ function renderTableSets() {
               '<div class="d-flex align-items-center gap-2 py-2 tsc-row" style="border-bottom:1px solid rgba(201,169,110,0.14);">' +
               '<span style="cursor:pointer;flex:0 0 auto;" title="查看详情" onclick="showDishDetail(' +
               d.id +
-              ')">' +
+              ', true)">' +
               dishImg(d.image_url, 52, d.name) +
               '</span>' +
               '<div class="flex-grow-1 tsc-name" style="min-width:0;">' +
               '<div class="dish-name-serif" onclick="showDishDetail(' +
               d.id +
-              ')" style="cursor:pointer;" title="查看详情">' +
+              ', true)" style="cursor:pointer;" title="查看详情">' +
               esc(dishNameOf(d)) +
               '<span class="ms-2" style="font-size:0.72rem;color:var(--gold);border:1px solid rgba(201,169,110,0.5);border-radius:10px;padding:1px 8px;">默认按人数 · 可自由加减</span></div>' +
               '<div style="font-size:0.78rem;color:var(--text-light);letter-spacing:0.3px;">' +
@@ -1386,12 +1386,12 @@ function openSwapModal(si, dishId, pool) {
             c.id +
             '" title="' +
             L('查看详情', 'View details') +
-            '" style="width:52px;background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text-light);border-radius:14px;padding:2px 0;font-size:0.72rem;text-align:center;white-space:nowrap;">' +
+            '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text-light);border-radius:14px;padding:0;font-size:0.72rem;white-space:nowrap;">' +
             L('详情', 'Info') +
             '</button>' +
             '<button class="btn btn-sm swap-confirm-btn" title="' +
             L('换入这道', 'Swap in this dish') +
-            '" style="width:52px;background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:2px 0;font-size:0.72rem;font-weight:600;text-align:center;white-space:nowrap;">' +
+            '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:0;font-size:0.72rem;font-weight:600;white-space:nowrap;">' +
             L('换入', 'Swap in') +
             '</button>' +
             '</div>' +
@@ -1400,10 +1400,10 @@ function openSwapModal(si, dishId, pool) {
           );
         })
         .join('');
-      // 详情入口: 图/名/详情按钮 → 菜品详情卡(Bootstrap z 层高于换菜弹窗, 关闭后回到候选列表)
+      // 详情入口: 图/名/详情按钮 → 菜品详情卡(Bootstrap z 层高于换菜弹窗, 关闭后回到候选列表); 席面语境按钮=单独添加
       listBox.querySelectorAll('.swap-detail-open').forEach(function (el) {
         el.addEventListener('click', function () {
-          if (typeof showDishDetail === 'function') showDishDetail(parseInt(el.dataset.dish, 10));
+          if (typeof showDishDetail === 'function') showDishDetail(parseInt(el.dataset.dish, 10), true);
         });
       });
       // 换入: 仅"换入"按钮触发

@@ -82,11 +82,12 @@ function buildCategoryUI() {
   }
 }
 // B8 菜品详情弹层：点菜名看大图/描述/过敏源/热量/口味
-function showDishDetail(id) {
+function showDishDetail(id, fromTable) {
   const d = dishData.find((x) => x.id === id);
   if (!d) {
     return;
   }
+  // fromTable=true: 从席面结果页打开(2026-11-18)——按钮语义是"把这道单独加购", 而非笼统的加入购物车
   // 规格组重聚: 虚拟主卡(同基础名规格互并)的 _variants 挂在渲染期克隆上,详情按同一规则重聚,
   // 否则弹窗丢规格(如一口脆虾球原味/芥末味、华山论剑年份、八宝茶壶)
   const nm = String(d.name || '');
@@ -230,9 +231,13 @@ function showDishDetail(id) {
       ? menuLang === 'en'
         ? 'Sold out'
         : '已售罄'
-      : menuLang === 'en'
-        ? 'Add to cart'
-        : '加入购物车') +
+      : fromTable
+        ? menuLang === 'en'
+          ? 'Add separately'
+          : '单独添加'
+        : menuLang === 'en'
+          ? 'Add to cart'
+          : '加入购物车') +
     '</button></div>' +
     '</div></div></div></div>';
   document.body.appendChild(modal);
