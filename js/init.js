@@ -420,7 +420,8 @@ document.addEventListener('DOMContentLoaded', function () {
   document.addEventListener('click', function (e) {
     const swap = e.target.closest('.table-swap-btn');
     if (swap) {
-      swapTableDish(parseInt(swap.dataset.set), parseInt(swap.dataset.id), swap.dataset.pool, swap);
+      // 2026-11-18: 单击盲换 → 弹窗列同位置候选, 顾客自选(候选内含曾换出的菜, 可选回)
+      openSwapModal(parseInt(swap.dataset.set), parseInt(swap.dataset.id), swap.dataset.pool);
       return;
     }
     const addone = e.target.closest('.table-addone-btn');

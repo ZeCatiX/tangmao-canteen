@@ -583,6 +583,15 @@ function register(app, deps) {
       if (Number.isFinite(outId)) {
         orderedIds.add(outId);
       }
+      // 顾客点名换入(2026-11-18 换菜弹窗): 用户在候选列表里自己选的菜, 绕过"换出历史/购物车"排除——
+      // 选了就是明确意愿(含换回刚换出的菜), 只保留池子/忌口/售罄硬约束
+      const inIdReq = parseInt(req.body.inId, 10);
+      const swappedOutIds = new Set(
+        Array.isArray(req.body.swappedOutIds) ? req.body.swappedOutIds.map((n) => parseInt(n, 10)).filter(Number.isFinite) : []
+      );
+      if (Number.isFinite(inIdReq)) {
+        orderedIds.delete(inIdReq);
+      }
       if (isLoggedIn) {
         (
           await collectOrderedDishIds({ tableNumber: params.tableNumber, avoidRecentDays: params.avoidRecentDays, req })
@@ -594,28 +603,58 @@ function register(app, deps) {
       }
       await scoreTableCandidates(tableRecommend.buildTableUserPrefs(params, profile), candidates);
       candidates.sort((a, b) => (b._score || 0) - (a._score || 0));
-      // 预算感知: 同价位段优先——优先换入"换完人均仍在本档位内"的候选;档内无候选才回退全局最高分(前端以"略超预算"角标提示)
-      let top = candidates[0];
+      const styleKey = ['home', 'banquet', 'checkin'].includes(req.body.style) ? req.body.style : 'home';
+      const variant = tableRecommend.VARIANTS.find((v) => v.key === styleKey);
       const planTotal = Number(req.body.planTotal);
       const outPrice = Number(req.body.outPrice);
-      if (Number.isFinite(planTotal) && Number.isFinite(outPrice) && planTotal >= 0) {
-        const budgetCap = params.budgetPerPerson * params.partySize;
-        const maxSwapIn = outPrice + (budgetCap - planTotal);
+      // 档内上限: 换入价 ≤ 换出价 + 剩余档位空间(预算感知, 与自动换同一公式)
+      const budgetCap = params.budgetPerPerson * params.partySize;
+      const maxSwapIn = Number.isFinite(planTotal) && Number.isFinite(outPrice) && planTotal >= 0
+        ? outPrice + Math.max(0, budgetCap - planTotal)
+        : null;
+      const withReason = (c) => ({
+        ...dishToResult(c, poolKey),
+        reason: tableRecommend.reasonFor(c, poolKey, variant, params.partySize),
+      });
+      // 候选列表模式(list=true): 换菜弹窗数据源——顾客自选, 算法只排优先级不再替顾客拍板
+      if (req.body.list) {
+        const toDto = (c) => Object.assign(withReason(c), {
+          inBudget: maxSwapIn === null ? true : (Number(c.price) || 0) <= maxSwapIn + 0.001,
+          swappedOut: swappedOutIds.has(c.id),
+        });
+        let list = candidates.slice(0, 12).map(toDto);
+        // 曾换出但未进前 12 的菜追加到列表尾(保证顾客有"换回来"的入口), 最多 +5
+        for (const c of candidates.slice(12)) {
+          if (list.length >= 17) break;
+          if (swappedOutIds.has(c.id)) list.push(toDto(c));
+        }
+        return res.json({
+          success: true,
+          candidates: list,
+          maxSwapIn: maxSwapIn === null ? null : Math.round(maxSwapIn * 100) / 100,
+          budgetCap,
+        });
+      }
+      // 预算感知: 同价位段优先——优先换入"换完人均仍在本档位内"的候选;档内无候选才回退全局最高分(前端以"略超预算"角标提示)
+      let top = candidates[0];
+      if (Number.isFinite(inIdReq)) {
+        // 顾客点名: 直接采用, 池内找不到才拒绝(说明已售罄/忌口冲突)
+        const hit = candidates.find((c) => c.id === inIdReq);
+        if (!hit) {
+          return res.status(404).json({ success: false, error: '该菜品已不可换入（售罄、忌口冲突或不在本位置候选）' });
+        }
+        top = hit;
+      } else if (maxSwapIn !== null) {
         const inBudget = candidates.filter((c) => (Number(c.price) || 0) <= maxSwapIn + 0.001);
         if (inBudget.length) {
           top = inBudget[0];
         }
       }
-      const styleKey = ['home', 'banquet', 'checkin'].includes(req.body.style) ? req.body.style : 'home';
-      const variant = tableRecommend.VARIANTS.find((v) => v.key === styleKey);
       logRecommendationMode(req, '一桌菜换菜');
-      logger.info(`一桌菜换菜: 池=${poolKey} 排除${orderedIds.size}道`);
+      logger.info(`一桌菜换菜: 池=${poolKey} 排除${orderedIds.size}道${Number.isFinite(inIdReq) ? ' 点名换入=' + inIdReq : ''}`);
       res.json({
         success: true,
-        dish: {
-          ...dishToResult(top, poolKey),
-          reason: tableRecommend.reasonFor(top, poolKey, variant, params.partySize),
-        },
+        dish: withReason(top),
       });
     } catch (e) {
       logger.error('一桌菜换菜API错误: ' + e.message);
