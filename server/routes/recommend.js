@@ -616,21 +616,19 @@ function register(app, deps) {
         ...dishToResult(c, poolKey),
         reason: tableRecommend.reasonFor(c, poolKey, variant, params.partySize),
       });
-      // 候选列表模式(list=true): 换菜弹窗数据源——顾客自选, 算法只排优先级不再替顾客拍板
+      // 候选列表模式(list=true): 换菜弹窗数据源——顾客自选, 算法只排优先级不再替顾客拍板。
+      // 2026-11-18 返回全量候选(曾按前12截断, 标签浏览场景下用户实点热菜只有12道不符合"全包含"预期);
+      // 打分本来就对全量候选跑, 去截断零额外成本
       if (req.body.list) {
         const toDto = (c) => Object.assign(withReason(c), {
           inBudget: maxSwapIn === null ? true : (Number(c.price) || 0) <= maxSwapIn + 0.001,
           swappedOut: swappedOutIds.has(c.id),
         });
-        let list = candidates.slice(0, 12).map(toDto);
-        // 曾换出但未进前 12 的菜追加到列表尾(保证顾客有"换回来"的入口), 最多 +5
-        for (const c of candidates.slice(12)) {
-          if (list.length >= 17) break;
-          if (swappedOutIds.has(c.id)) list.push(toDto(c));
-        }
+        const list = candidates.map(toDto);
         return res.json({
           success: true,
           candidates: list,
+          total: list.length,
           maxSwapIn: maxSwapIn === null ? null : Math.round(maxSwapIn * 100) / 100,
           budgetCap,
         });
