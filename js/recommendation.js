@@ -1273,6 +1273,14 @@ async function swapTableDish(si, dishId, pool, btn, inId) {
   }
 }
 // 换菜弹窗(2026-11-18): 单击盲换 → 弹窗列同位置候选, 顾客自选; 曾换出的菜可再选回
+// 2026-11-18 跨池标签(用户需求: 同位置都不满意时换别的类): 顶部池标签 本位置/热菜/凉菜/小吃 可切换,
+// 换入他池菜后该行归新池, 行上"换"按钮后续自动按新池出候选
+const SWAP_POOL_TABS = [
+  ['signature', '招牌'],
+  ['hot', '热菜'],
+  ['cold', '凉菜'],
+  ['staple', '小吃'],
+];
 function openSwapModal(si, dishId, pool) {
   const s = tableSets[si];
   if (!s) return;
@@ -1290,138 +1298,168 @@ function openSwapModal(si, dishId, pool) {
         return swapped.indexOf(id) < 0;
       })
     );
-  const params = Object.assign({}, lastTableParams || collectTableParams(), {
-    pool: pool,
+  const baseParams = Object.assign({}, lastTableParams || collectTableParams(), {
     excludeIds: excl,
     outId: dishId,
     style: s.key,
     planTotal: s.totalPrice,
     outPrice: outDish ? outDish.price || 0 : 0,
-    list: true,
     swappedOutIds: swapped,
   });
+  let curPool = pool;
   openSwapModalRender(outDish);
   const listBox = document.getElementById('swap-modal-list');
-  listBox.innerHTML =
-    '<div style="text-align:center;padding:24px 0;color:var(--text-light);font-size:0.85rem;"><i class="bi bi-hourglass-split"></i> ' +
-    L('正在挑选候选…', 'Loading candidates…') +
-    '</div>';
-  safeFetch('/api/recommend/table/swap', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify(params),
-  })
-    .then(function (r) {
-      return r.json();
+  const tabsBox = document.getElementById('swap-modal-tabs');
+  function renderTabs() {
+    tabsBox.innerHTML = SWAP_POOL_TABS.map(function (t) {
+      const active = t[0] === curPool;
+      return (
+        '<button class="swap-pool-tab" data-pool="' +
+        t[0] +
+        '" style="background:' +
+        (active ? 'var(--primary-accent)' : 'transparent') +
+        ';color:' +
+        (active ? '#fff' : 'var(--text-light)') +
+        ';border:1px solid ' +
+        (active ? 'var(--primary-accent)' : 'rgba(201,169,110,0.5)') +
+        ';border-radius:16px;padding:2px 14px;font-size:0.76rem;cursor:pointer;white-space:nowrap;">' +
+        (t[0] === pool ? t[1] + '·本位置' : t[1]) +
+        '</button>'
+      );
+    }).join('');
+    tabsBox.querySelectorAll('.swap-pool-tab').forEach(function (b) {
+      b.addEventListener('click', function () {
+        if (b.dataset.pool === curPool) return;
+        curPool = b.dataset.pool;
+        renderTabs();
+        load();
+      });
+    });
+  }
+  function load() {
+    listBox.innerHTML =
+      '<div style="text-align:center;padding:24px 0;color:var(--text-light);font-size:0.85rem;"><i class="bi bi-hourglass-split"></i> ' +
+      L('正在挑选候选…', 'Loading candidates…') +
+      '</div>';
+    safeFetch('/api/recommend/table/swap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify(Object.assign({}, baseParams, { pool: curPool, list: true })),
     })
-    .then(function (d) {
-      if (!d.success || !Array.isArray(d.candidates) || !d.candidates.length) {
+      .then(function (r) {
+        return r.json();
+      })
+      .then(function (d) {
+        if (!d.success || !Array.isArray(d.candidates) || !d.candidates.length) {
+          listBox.innerHTML =
+            '<div style="text-align:center;padding:24px 0;color:var(--text-light);font-size:0.85rem;">' +
+            esc(d.error || L('这个位置已经没有可换的菜了', 'No more dishes for this slot')) +
+            '</div>';
+          return;
+        }
+        listBox.innerHTML = d.candidates
+          .map(function (c) {
+            const img = c.image_url
+              ? '<img src="' +
+                esc(c.image_url) +
+                '" alt="' +
+                esc(c.name) +
+                '" loading="lazy" style="width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;" onerror="this.style.display=\'none\'">'
+              : '<span style="font-size:1.5rem;flex:0 0 auto;width:46px;text-align:center;">🍽️</span>';
+            const badges =
+              (c.swappedOut
+                ? '<span style="font-size:0.68rem;background:rgba(201,169,110,0.18);color:var(--gold);border-radius:10px;padding:1px 8px;">' +
+                  L('曾换出·可选回', 'Swapped out') +
+                  '</span>'
+                : '') +
+              (c.inBudget
+                ? ''
+                : '<span style="font-size:0.68rem;background:rgba(192,57,43,0.12);color:var(--primary-accent);border-radius:10px;padding:1px 8px;">' +
+                  L('超档位', 'Over budget') +
+                  '</span>') +
+              (c.matchPct > 0
+                ? '<span style="font-size:0.68rem;color:var(--text-light);">AI ' + c.matchPct + '%</span>'
+                : '');
+            // 2026-11-18 交互细化: 整行点击不再直接换——图/名/详情按钮看详情卡(叠在候选列表上层),
+            // 右侧"换入"按钮才执行换; 顾客先了解后决定, 两步分离不误触
+            return (
+              '<div class="swap-candidate-row" data-set="' +
+              si +
+              '" data-id="' +
+              c.id +
+              '" data-pool="' +
+              esc(curPool) +
+              '"' +
+              ' style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px dashed rgba(201,169,110,0.3);">' +
+              '<span class="swap-detail-open" data-dish="' +
+              c.id +
+              '" role="button" tabindex="0" title="' +
+              L('查看详情', 'View details') +
+              '" style="display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;cursor:pointer;">' +
+              img +
+              '<span style="min-width:0;">' +
+              '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="swap-detail-open-name" style="font-weight:600;font-size:0.9rem;">' +
+              esc(c.name) +
+              '</span>' +
+              '<span style="font-size:0.72rem;color:var(--text-light);">' +
+              esc(c.category || '') +
+              (c.spiciness && c.spiciness !== '不辣' ? ' · ' + esc(c.spiciness) : '') +
+              '</span>' +
+              badges +
+              '</span>' +
+              '<span style="display:block;font-size:0.75rem;color:var(--text-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+              esc(c.reason || '') +
+              '</span>' +
+              '</span>' +
+              '</span>' +
+              '<div style="flex:0 0 auto;margin-left:auto;display:flex;flex-direction:column;align-items:center;gap:5px;">' +
+              '<div class="dish-name-serif" style="color:var(--primary-accent);font-size:0.92rem;">' +
+              esc(formatPrice(c)) +
+              '</div>' +
+              '<div style="display:flex;gap:6px;">' +
+              '<button class="btn btn-sm swap-detail-open" data-dish="' +
+              c.id +
+              '" title="' +
+              L('查看详情', 'View details') +
+              '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text-light);border-radius:14px;padding:0;font-size:0.72rem;white-space:nowrap;">' +
+              L('详情', 'Info') +
+              '</button>' +
+              '<button class="btn btn-sm swap-confirm-btn" title="' +
+              L('换入这道', 'Swap in this dish') +
+              '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:0;font-size:0.72rem;font-weight:600;white-space:nowrap;">' +
+              L('换入', 'Swap in') +
+              '</button>' +
+              '</div>' +
+              '</div>' +
+              '</div>'
+            );
+          })
+          .join('');
+        // 详情入口: 图/名/详情按钮 → 菜品详情卡(Bootstrap z 层高于换菜弹窗, 关闭后回到候选列表); 席面语境按钮=单独添加
+        listBox.querySelectorAll('.swap-detail-open').forEach(function (el) {
+          el.addEventListener('click', function () {
+            if (typeof showDishDetail === 'function') showDishDetail(parseInt(el.dataset.dish, 10), true);
+          });
+        });
+        // 换入: 仅"换入"按钮触发; pool=当前标签池——跨池换入后该行归新池, 后续换菜自动按新池出候选
+        listBox.querySelectorAll('.swap-confirm-btn').forEach(function (btnEl) {
+          btnEl.addEventListener('click', function () {
+            const row = btnEl.closest('.swap-candidate-row');
+            const inId = parseInt(row.dataset.id, 10);
+            closeSwapModal();
+            swapTableDish(parseInt(row.dataset.set), dishId, curPool, null, inId);
+          });
+        });
+      })
+      .catch(function () {
         listBox.innerHTML =
           '<div style="text-align:center;padding:24px 0;color:var(--text-light);font-size:0.85rem;">' +
-          esc(d.error || L('这个位置已经没有可换的菜了', 'No more dishes for this slot')) +
+          L('网络错误，请重试', 'Network error, please retry') +
           '</div>';
-        return;
-      }
-      listBox.innerHTML = d.candidates
-        .map(function (c) {
-          const img = c.image_url
-            ? '<img src="' +
-              esc(c.image_url) +
-              '" alt="' +
-              esc(c.name) +
-              '" loading="lazy" style="width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;" onerror="this.style.display=\'none\'">'
-            : '<span style="font-size:1.5rem;flex:0 0 auto;width:46px;text-align:center;">🍽️</span>';
-          const badges =
-            (c.swappedOut
-              ? '<span style="font-size:0.68rem;background:rgba(201,169,110,0.18);color:var(--gold);border-radius:10px;padding:1px 8px;">' +
-                L('曾换出·可选回', 'Swapped out') +
-                '</span>'
-              : '') +
-            (c.inBudget
-              ? ''
-              : '<span style="font-size:0.68rem;background:rgba(192,57,43,0.12);color:var(--primary-accent);border-radius:10px;padding:1px 8px;">' +
-                L('超档位', 'Over budget') +
-                '</span>') +
-            (c.matchPct > 0
-              ? '<span style="font-size:0.68rem;color:var(--text-light);">AI ' + c.matchPct + '%</span>'
-              : '');
-          // 2026-11-18 交互细化: 整行点击不再直接换——图/名/详情按钮看详情卡(叠在候选列表上层),
-          // 右侧"换入"按钮才执行换; 顾客先了解后决定, 两步分离不误触
-          return (
-            '<div class="swap-candidate-row" data-set="' +
-            si +
-            '" data-id="' +
-            c.id +
-            '" data-pool="' +
-            esc(pool) +
-            '"' +
-            ' style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px dashed rgba(201,169,110,0.3);">' +
-            '<span class="swap-detail-open" data-dish="' +
-            c.id +
-            '" role="button" tabindex="0" title="' +
-            L('查看详情', 'View details') +
-            '" style="display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;cursor:pointer;">' +
-            img +
-            '<span style="min-width:0;">' +
-            '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="swap-detail-open-name" style="font-weight:600;font-size:0.9rem;">' +
-            esc(c.name) +
-            '</span>' +
-            '<span style="font-size:0.72rem;color:var(--text-light);">' +
-            esc(c.category || '') +
-            (c.spiciness && c.spiciness !== '不辣' ? ' · ' + esc(c.spiciness) : '') +
-            '</span>' +
-            badges +
-            '</span>' +
-            '<span style="display:block;font-size:0.75rem;color:var(--text-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
-            esc(c.reason || '') +
-            '</span>' +
-            '</span>' +
-            '</span>' +
-            '<div style="flex:0 0 auto;margin-left:auto;display:flex;flex-direction:column;align-items:center;gap:5px;">' +
-            '<div class="dish-name-serif" style="color:var(--primary-accent);font-size:0.92rem;">' +
-            esc(formatPrice(c)) +
-            '</div>' +
-            '<div style="display:flex;gap:6px;">' +
-            '<button class="btn btn-sm swap-detail-open" data-dish="' +
-            c.id +
-            '" title="' +
-            L('查看详情', 'View details') +
-            '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text-light);border-radius:14px;padding:0;font-size:0.72rem;white-space:nowrap;">' +
-            L('详情', 'Info') +
-            '</button>' +
-            '<button class="btn btn-sm swap-confirm-btn" title="' +
-            L('换入这道', 'Swap in this dish') +
-            '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:0;font-size:0.72rem;font-weight:600;white-space:nowrap;">' +
-            L('换入', 'Swap in') +
-            '</button>' +
-            '</div>' +
-            '</div>' +
-            '</div>'
-          );
-        })
-        .join('');
-      // 详情入口: 图/名/详情按钮 → 菜品详情卡(Bootstrap z 层高于换菜弹窗, 关闭后回到候选列表); 席面语境按钮=单独添加
-      listBox.querySelectorAll('.swap-detail-open').forEach(function (el) {
-        el.addEventListener('click', function () {
-          if (typeof showDishDetail === 'function') showDishDetail(parseInt(el.dataset.dish, 10), true);
-        });
       });
-      // 换入: 仅"换入"按钮触发
-      listBox.querySelectorAll('.swap-confirm-btn').forEach(function (btnEl) {
-        btnEl.addEventListener('click', function () {
-          const row = btnEl.closest('.swap-candidate-row');
-          const inId = parseInt(row.dataset.id, 10);
-          closeSwapModal();
-          swapTableDish(parseInt(row.dataset.set), dishId, pool, null, inId);
-        });
-      });
-    })
-    .catch(function () {
-      listBox.innerHTML =
-        '<div style="text-align:center;padding:24px 0;color:var(--text-light);font-size:0.85rem;">' +
-        L('网络错误，请重试', 'Network error, please retry') +
-        '</div>';
-    });
+  }
+  renderTabs();
+  load();
 }
 function openSwapModalRender(outDish) {
   let modal = document.getElementById('swap-modal');
@@ -1441,10 +1479,11 @@ function openSwapModalRender(outDish) {
       '<div style="font-size:0.78rem;color:var(--text-light);">' +
       L('把', 'Replace') +
       ' <strong id="swap-modal-dish"></strong> ' +
-      L('换成同位置的另一道菜 · 点「详情」先了解, 点「换入」完成', 'with another dish of the same slot · view details first, then swap in') +
+      L('换成另一道菜 · 不满意本位置可切下方分类标签跨类选', 'with another dish · switch the category tabs to browse other pools') +
       '</div></div>' +
       '<button id="swap-modal-close" aria-label="关闭" style="background:transparent;border:1px solid rgba(201,169,110,0.5);border-radius:50%;width:30px;height:30px;color:var(--text);font-size:1rem;cursor:pointer;flex:0 0 auto;">×</button>' +
       '</div>' +
+      '<div id="swap-modal-tabs" style="display:flex;gap:6px;padding:10px 14px 0;flex-wrap:wrap;"></div>' +
       '<div id="swap-modal-list" style="overflow-y:auto;padding:6px 14px 12px;"></div>' +
       '</div>';
     document.body.appendChild(modal);
