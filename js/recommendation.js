@@ -1363,7 +1363,7 @@ function openSwapModal(si, dishId, pool) {
             '" style="display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;cursor:pointer;">' +
             img +
             '<span style="min-width:0;">' +
-            '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="swap-detail-open-name" style="font-weight:600;font-size:0.9rem;text-decoration:none;">' +
+            '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="swap-detail-open-name" style="font-weight:600;font-size:0.9rem;">' +
             esc(c.name) +
             '</span>' +
             '<span style="font-size:0.72rem;color:var(--text-light);">' +
@@ -1377,26 +1377,23 @@ function openSwapModal(si, dishId, pool) {
             '</span>' +
             '</span>' +
             '</span>' +
-            '<div style="text-align:right;flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px;">' +
+            '<div style="flex:0 0 auto;margin-left:auto;display:flex;flex-direction:column;align-items:center;gap:5px;">' +
             '<div class="dish-name-serif" style="color:var(--primary-accent);font-size:0.92rem;">' +
             esc(formatPrice(c)) +
             '</div>' +
-            '<div style="display:flex;gap:4px;">' +
+            '<div style="display:flex;gap:6px;">' +
             '<button class="btn btn-sm swap-detail-open" data-dish="' +
             c.id +
             '" title="' +
             L('查看详情', 'View details') +
-            '" style="background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text-light);border-radius:14px;padding:1px 9px;font-size:0.72rem;white-space:nowrap;"><i class="bi bi-search"></i> ' +
+            '" style="width:52px;background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text-light);border-radius:14px;padding:2px 0;font-size:0.72rem;text-align:center;white-space:nowrap;">' +
             L('详情', 'Info') +
             '</button>' +
             '<button class="btn btn-sm swap-confirm-btn" title="' +
             L('换入这道', 'Swap in this dish') +
-            '" style="background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:1px 12px;font-size:0.72rem;font-weight:600;white-space:nowrap;">' +
+            '" style="width:52px;background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:2px 0;font-size:0.72rem;font-weight:600;text-align:center;white-space:nowrap;">' +
             L('换入', 'Swap in') +
             '</button>' +
-            '</div>' +
-            '<div style="font-size:0.66rem;color:var(--text-light);">' +
-            (c.inBudget ? L('换入不超档', 'In budget') : L('超出档位', 'Over budget')) +
             '</div>' +
             '</div>' +
             '</div>'
