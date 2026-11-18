@@ -51,6 +51,7 @@ test('list 模式: 返回候选列表, 排除换出菜与排除集, 档内标记
   const d = await r.json();
   assert.equal(d.success, true, 'list 模式应成功: ' + JSON.stringify(d).slice(0, 120));
   assert.ok(Array.isArray(d.candidates) && d.candidates.length >= 2, '应返回候选数组');
+  assert.equal(d.total, d.candidates.length, 'total 应与候选数一致(2026-11-18 去前12截断: 标签浏览需全量)');
   const ids = d.candidates.map((c) => c.id);
   assert.ok(!ids.includes(OUT), '换出的菜(当前槽位)不应在候选里');
   assert.ok(!ids.includes(2070) && !ids.includes(2101), '排除集(席面现有/购物车)不应出现');
