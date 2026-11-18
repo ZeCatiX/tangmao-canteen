@@ -175,17 +175,20 @@ function showDishDetail(id) {
     '</h4>' +
     '<p style="color:#8b7a6a;font-size:0.85rem;">' +
     esc(catNameOf(d.category)) +
-    ' · ' +
-    esc(menuLang === 'en' ? SPICE_EN[d.spiciness] || d.spiciness : d.spiciness) +
-    ' · ' +
-    (menuLang === 'en'
-      ? 'Salt ' +
-        (SALT_EN[d.saltiness] || d.saltiness) +
-        ' · Sweet-sour ' +
-        (SWEET_EN[d.sweetness] || d.sweetness) +
-        ' · Calories ' +
-        (CAL_EN[d.calorie] || d.calorie || 'Unknown')
-      : '咸淡' + esc(d.saltiness) + ' · 甜酸' + esc(d.sweetness) + ' · 热量' + esc(d.calorie || '未知')) +
+    // 饮品/主食无辣度咸淡甜酸热量之说(数据库默认值全是占位: 不辣/适中/无味/未知)——只展示分类名(2026-11-18 用户反馈)
+    (['飲品与酒水', '主食'].indexOf(d.category) >= 0
+      ? ''
+      : ' · ' +
+        esc(menuLang === 'en' ? SPICE_EN[d.spiciness] || d.spiciness : d.spiciness) +
+        ' · ' +
+        (menuLang === 'en'
+          ? 'Salt ' +
+            (SALT_EN[d.saltiness] || d.saltiness) +
+            ' · Sweet-sour ' +
+            (SWEET_EN[d.sweetness] || d.sweetness) +
+            ' · Calories ' +
+            (CAL_EN[d.calorie] || d.calorie || 'Unknown')
+          : '咸淡' + esc(d.saltiness) + ' · 甜酸' + esc(d.sweetness) + ' · 热量' + esc(d.calorie || '未知'))) +
     '</p>' +
     (menuLang === 'en' && d.description_en
       ? '<p class="dish-detail-desc" style="font-size:0.9rem;color:var(--text);">' + esc(d.description_en) + '</p>'
@@ -654,8 +657,10 @@ function renderMenuTable() {
       esc(dishNameOf(d)) +
       '</h6><p style="font-size:0.78rem;color:var(--text-light);margin:0 0 8px;">' +
       esc(catNameOf(d.category)) +
-      ' · ' +
-      esc(menuLang === 'en' ? SPICE_EN[d.spiciness] || d.spiciness : d.spiciness) +
+      // 饮品/主食无辣度属性(占位默认值"不辣"无意义), 网格卡同步隐藏(2026-11-18)
+      (['飲品与酒水', '主食'].indexOf(d.category) >= 0
+        ? ''
+        : ' · ' + esc(menuLang === 'en' ? SPICE_EN[d.spiciness] || d.spiciness : d.spiciness)) +
       (d.serving ? ' · <span style="color:#e67e22;">' + esc(specLang(d.serving)) + '</span>' : '') +
       '</p>' +
       priceBlock +
