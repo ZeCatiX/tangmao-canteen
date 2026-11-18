@@ -1357,94 +1357,132 @@ function openSwapModal(si, dishId, pool) {
             '</div>';
           return;
         }
-        listBox.innerHTML = d.candidates
-          .map(function (c) {
-            // image_url 有三种形态: 图片路径(/或http) / emoji占位(🧆🥥等, 数据库自建菜常见) / 空——
-            // emoji 与空都渲染成占位瓷砖, 不可塞进 <img src>(加载失败被 onerror 隐藏后会整块空白, 2026-11-18 用户反馈)
-            const isPath = c.image_url && (c.image_url.indexOf('/') === 0 || c.image_url.indexOf('http') === 0);
-            const emojiTile = function (e) {
-              return (
-                '<span style="width:46px;height:46px;border-radius:8px;background:rgba(201,169,110,0.15);display:inline-flex;align-items:center;justify-content:center;font-size:1.5rem;flex:0 0 auto;">' +
-                e +
-                '</span>'
-              );
-            };
-            const img = isPath
-              ? '<img src="' +
-                esc(c.image_url) +
-                '" alt="' +
-                esc(c.name) +
-                '" loading="lazy" style="width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;">'
-              : emojiTile(esc(c.image_url || '🍽️'));
-            const badges =
-              (c.swappedOut
-                ? '<span style="font-size:0.68rem;background:rgba(201,169,110,0.18);color:var(--gold);border-radius:10px;padding:1px 8px;">' +
-                  L('曾换出·可选回', 'Swapped out') +
-                  '</span>'
-                : '') +
-              (c.inBudget
-                ? ''
-                : '<span style="font-size:0.68rem;background:rgba(192,57,43,0.12);color:var(--primary-accent);border-radius:10px;padding:1px 8px;">' +
-                  L('超档位', 'Over budget') +
-                  '</span>') +
-              (c.matchPct > 0
-                ? '<span style="font-size:0.68rem;color:var(--text-light);">AI ' + c.matchPct + '%</span>'
-                : '');
-            // 2026-11-18 交互细化: 整行点击不再直接换——图/名/详情按钮看详情卡(叠在候选列表上层),
-            // 右侧"换入"按钮才执行换; 顾客先了解后决定, 两步分离不误触
-            return (
-              '<div class="swap-candidate-row" data-set="' +
-              si +
-              '" data-id="' +
-              c.id +
-              '" data-pool="' +
-              esc(curPool) +
-              '"' +
-              ' style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px dashed rgba(201,169,110,0.3);">' +
-              '<span class="swap-detail-open" data-dish="' +
-              c.id +
-              '" role="button" tabindex="0" title="' +
-              L('查看详情', 'View details') +
-              '" style="display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;cursor:pointer;">' +
-              img +
-              '<span style="min-width:0;">' +
-              '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="swap-detail-open-name" style="font-weight:600;font-size:0.9rem;">' +
-              esc(c.name) +
-              '</span>' +
-              '<span style="font-size:0.72rem;color:var(--text-light);">' +
-              esc(c.category || '') +
-              (c.spiciness && c.spiciness !== '不辣' ? ' · ' + esc(c.spiciness) : '') +
-              '</span>' +
-              badges +
-              '</span>' +
-              '<span style="display:block;font-size:0.75rem;color:var(--text-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
-              esc(c.reason || '') +
-              '</span>' +
-              '</span>' +
-              '</span>' +
-              '<div style="flex:0 0 auto;margin-left:auto;display:flex;flex-direction:column;align-items:center;gap:5px;">' +
-              '<div class="dish-name-serif" style="color:var(--primary-accent);font-size:0.92rem;">' +
-              esc(formatPrice(c)) +
-              '</div>' +
-              '<div style="display:flex;gap:6px;">' +
-              '<button class="btn btn-sm swap-detail-open" data-dish="' +
-              c.id +
-              '" title="' +
-              L('查看详情', 'View details') +
-              '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text-light);border-radius:14px;padding:0;font-size:0.72rem;white-space:nowrap;">' +
-              L('详情', 'Info') +
-              '</button>' +
-              '<button class="btn btn-sm swap-confirm-btn" title="' +
-              L('换入这道', 'Swap in this dish') +
-              '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:0;font-size:0.72rem;font-weight:600;white-space:nowrap;">' +
-              L('换入', 'Swap in') +
-              '</button>' +
-              '</div>' +
-              '</div>' +
-              '</div>'
-            );
-          })
-          .join('');
+        // 单行渲染器(分组循环会引用, 须先定义)
+        const rowHtml = function (c) {
+        // image_url 有三种形态: 图片路径(/或http) / emoji占位(🧆🥥等, 数据库自建菜常见) / 空——
+        // emoji 与空都渲染成占位瓷砖, 不可塞进 <img src>(加载失败被 onerror 隐藏后会整块空白, 2026-11-18 用户反馈)
+        const isPath = c.image_url && (c.image_url.indexOf('/') === 0 || c.image_url.indexOf('http') === 0);
+        const emojiTile = function (e) {
+          return (
+            '<span style="width:46px;height:46px;border-radius:8px;background:rgba(201,169,110,0.15);display:inline-flex;align-items:center;justify-content:center;font-size:1.5rem;flex:0 0 auto;">' +
+            e +
+            '</span>'
+          );
+        };
+        const img = isPath
+          ? '<img src="' +
+            esc(c.image_url) +
+            '" alt="' +
+            esc(c.name) +
+            '" loading="lazy" style="width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;">'
+          : emojiTile(esc(c.image_url || '🍽️'));
+        const badges =
+          (c.swappedOut
+            ? '<span style="font-size:0.68rem;background:rgba(201,169,110,0.18);color:var(--gold);border-radius:10px;padding:1px 8px;">' +
+              L('曾换出·可选回', 'Swapped out') +
+              '</span>'
+            : '') +
+          (c.inBudget
+            ? ''
+            : '<span style="font-size:0.68rem;background:rgba(192,57,43,0.12);color:var(--primary-accent);border-radius:10px;padding:1px 8px;">' +
+              L('超档位', 'Over budget') +
+              '</span>') +
+          (c.matchPct > 0
+            ? '<span style="font-size:0.68rem;color:var(--text-light);">AI ' + c.matchPct + '%</span>'
+            : '');
+        // 2026-11-18 交互细化: 整行点击不再直接换——图/名/详情按钮看详情卡(叠在候选列表上层),
+        // 右侧"换入"按钮才执行换; 顾客先了解后决定, 两步分离不误触
+        return (
+          '<div class="swap-candidate-row" data-set="' +
+          si +
+          '" data-id="' +
+          c.id +
+          '" data-pool="' +
+          esc(curPool) +
+          '"' +
+          ' style="display:flex;align-items:center;gap:10px;padding:9px 10px;border-bottom:1px dashed rgba(201,169,110,0.3);">' +
+          '<span class="swap-detail-open" data-dish="' +
+          c.id +
+          '" role="button" tabindex="0" title="' +
+          L('查看详情', 'View details') +
+          '" style="display:flex;align-items:center;gap:10px;flex:0 1 auto;min-width:0;cursor:pointer;">' +
+          img +
+          '<span style="min-width:0;">' +
+          '<span style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;"><span class="swap-detail-open-name" style="font-weight:600;font-size:0.9rem;">' +
+          esc(c.name) +
+          '</span>' +
+          '<span style="font-size:0.72rem;color:var(--text-light);">' +
+          esc(c.category || '') +
+          (c.spiciness && c.spiciness !== '不辣' ? ' · ' + esc(c.spiciness) : '') +
+          '</span>' +
+          badges +
+          '</span>' +
+          '<span style="display:block;font-size:0.75rem;color:var(--text-light);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+          esc(c.reason || '') +
+          '</span>' +
+          '</span>' +
+          '</span>' +
+          '<div style="flex:0 0 auto;margin-left:auto;display:flex;flex-direction:column;align-items:center;gap:5px;">' +
+          '<div class="dish-name-serif" style="color:var(--primary-accent);font-size:0.92rem;">' +
+          esc(formatPrice(c)) +
+          '</div>' +
+          '<div style="display:flex;gap:6px;">' +
+          '<button class="btn btn-sm swap-detail-open" data-dish="' +
+          c.id +
+          '" title="' +
+          L('查看详情', 'View details') +
+          '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text-light);border-radius:14px;padding:0;font-size:0.72rem;white-space:nowrap;">' +
+          L('详情', 'Info') +
+          '</button>' +
+          '<button class="btn btn-sm swap-confirm-btn" title="' +
+          L('换入这道', 'Swap in this dish') +
+          '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:0;font-size:0.72rem;font-weight:600;white-space:nowrap;">' +
+          L('换入', 'Swap in') +
+          '</button>' +
+          '</div>' +
+          '</div>' +
+          '</div>'
+        );
+        };
+        // 分类分段(2026-11-18 用户需求): 热菜标签含传承陕菜/热销/海鲜/时蔬多子类, 按子类插分割线分组;
+        // 组间顺序=各组最高分位次(强类在前), 组内保持 AI 分降序; 单一分类的标签(招牌/凉菜/小吃)只有一段不渲染分割线
+        const groups = [];
+        d.candidates.forEach(function (c) {
+          const cat = c.category || L('其他', 'Others');
+          let g = null;
+          for (const gg of groups) {
+            if (gg.cat === cat) {
+              g = gg;
+              break;
+            }
+          }
+          if (!g) {
+            g = { cat, items: [] };
+            groups.push(g);
+          }
+          g.items.push(c);
+        });
+        const dividerHtml = function (cat, n) {
+          return (
+            '<div style="display:flex;align-items:center;gap:8px;padding:12px 2px 6px;">' +
+            '<span style="font-size:0.74rem;color:var(--gold);letter-spacing:2px;font-weight:600;white-space:nowrap;">' +
+            esc(cat) +
+            ' · ' +
+            n +
+            L(' 道', ' dishes') +
+            '</span>' +
+            '<span style="flex:1;border-top:1px dashed rgba(201,169,110,0.35);"></span>' +
+            '</div>'
+          );
+        };
+        let html = '';
+        groups.forEach(function (g) {
+          if (groups.length > 1) {
+            html += dividerHtml(g.cat, g.items.length);
+          }
+          html += g.items.map(rowHtml).join('');
+        });
+        listBox.innerHTML = html;
         // 图片加载失败(路径失效)的兜底: 换成 emoji 占位瓷砖
         listBox.querySelectorAll('.swap-candidate-row img').forEach(function (im) {
           im.addEventListener('error', function () {
