@@ -1359,13 +1359,23 @@ function openSwapModal(si, dishId, pool) {
         }
         listBox.innerHTML = d.candidates
           .map(function (c) {
-            const img = c.image_url
+            // image_url 有三种形态: 图片路径(/或http) / emoji占位(🧆🥥等, 数据库自建菜常见) / 空——
+            // emoji 与空都渲染成占位瓷砖, 不可塞进 <img src>(加载失败被 onerror 隐藏后会整块空白, 2026-11-18 用户反馈)
+            const isPath = c.image_url && (c.image_url.indexOf('/') === 0 || c.image_url.indexOf('http') === 0);
+            const emojiTile = function (e) {
+              return (
+                '<span style="width:46px;height:46px;border-radius:8px;background:rgba(201,169,110,0.15);display:inline-flex;align-items:center;justify-content:center;font-size:1.5rem;flex:0 0 auto;">' +
+                e +
+                '</span>'
+              );
+            };
+            const img = isPath
               ? '<img src="' +
                 esc(c.image_url) +
                 '" alt="' +
                 esc(c.name) +
-                '" loading="lazy" style="width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;" onerror="this.style.display=\'none\'">'
-              : '<span style="font-size:1.5rem;flex:0 0 auto;width:46px;text-align:center;">🍽️</span>';
+                '" loading="lazy" style="width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;">'
+              : emojiTile(esc(c.image_url || '🍽️'));
             const badges =
               (c.swappedOut
                 ? '<span style="font-size:0.68rem;background:rgba(201,169,110,0.18);color:var(--gold);border-radius:10px;padding:1px 8px;">' +
@@ -1435,6 +1445,15 @@ function openSwapModal(si, dishId, pool) {
             );
           })
           .join('');
+        // 图片加载失败(路径失效)的兜底: 换成 emoji 占位瓷砖
+        listBox.querySelectorAll('.swap-candidate-row img').forEach(function (im) {
+          im.addEventListener('error', function () {
+            const tile = document.createElement('span');
+            tile.style.cssText = 'width:46px;height:46px;border-radius:8px;background:rgba(201,169,110,0.15);display:inline-flex;align-items:center;justify-content:center;font-size:1.5rem;flex:0 0 auto;';
+            tile.textContent = '🍽️';
+            im.replaceWith(tile);
+          });
+        });
         // 详情入口: 图/名/详情按钮 → 菜品详情卡(Bootstrap z 层高于换菜弹窗, 关闭后回到候选列表); 席面语境按钮=单独添加
         listBox.querySelectorAll('.swap-detail-open').forEach(function (el) {
           el.addEventListener('click', function () {
