@@ -1493,13 +1493,34 @@ function displayModelMetrics() {
     })
     .catch(() => {});
 }
+// Chart.js 按需加载 Promise 化(2026-11-19 竞态修复): 数据接口通常比 208KB 的库脚本先返回,
+// 旧实现挂上 script 标签后立刻 fetch, 数据先到时 Chart 未定义 → 渲染被静默跳过 → "正在加载特征数据..."永不消失。
+// 现在: 库就绪 + 数据就绪 两者都到位才渲染; 并发触发去重(只挂一个 script); 失败允许重试。
+function ensureChartJs() {
+  if (typeof Chart !== 'undefined') {
+    return Promise.resolve();
+  }
+  if (!ensureChartJs._p) {
+    ensureChartJs._p = new Promise(function (resolve, reject) {
+      const cs = document.createElement('script');
+      cs.src = 'node_modules/chart.js/dist/chart.umd.min.js';
+      cs.onload = function () {
+        resolve();
+      };
+      cs.onerror = function () {
+        ensureChartJs._p = null;
+        reject(new Error('chart.js 加载失败'));
+      };
+      document.head.appendChild(cs);
+    });
+  }
+  return ensureChartJs._p;
+}
 function displayFeatureImportance() {
   const el = document.getElementById('feature-importance-chart');
   if (!el) {
     return;
   }
-  // 显示加载状态
-  const ctx = el.getContext('2d');
   const parent = el.parentElement;
   if (parent && !parent.querySelector('.loading-text')) {
     const tip = document.createElement('p');
@@ -1512,82 +1533,86 @@ function displayFeatureImportance() {
     featureImportanceChart.destroy();
     featureImportanceChart = null;
   }
-  // Chart.js 按需加载(2026-10-16): 从全局加载改为按需,客户浏览/点餐流程不需要 Chart.js(~200KB)
-  if (typeof Chart === 'undefined') {
-    const cs = document.createElement('script');
-    cs.src = 'node_modules/chart.js/dist/chart.umd.min.js';
-    document.head.appendChild(cs);
-  }
-  safeFetch('/api/feature-importance')
-    .then((r) => r.json())
-    .then((d) => {
-      if (d.success && d.importance && d.importance.length) {
-        const imp = d.importance.filter((x) => x.importance > 0.005).slice(0, 15);
-        const FEATURE_EN = {
-          辣度: 'Spiciness',
-          咸淡: 'Saltiness',
-          甜酸: 'Sweet-Sour',
-          热量: 'Calories',
-          价格: 'Price',
-          招牌: 'Signature',
-          评分: 'Rating',
-          用户辣度: 'Your spiciness',
-          用户咸淡: 'Your saltiness',
-          用户甜酸: 'Your sweet-sour',
-          用户热量: 'Your calories',
-          用户价格: 'Your price range',
-        };
-        const labels = imp.map((x) => (menuLang === 'en' && FEATURE_EN[x.feature]) || x.feature);
-        const data = imp.map((x) => x.importance);
-        const colors = [
-          '#8b1a1a',
-          '#b83a2a',
-          '#c0392b',
-          '#d45a4a',
-          '#e8a090',
-          '#e8d5b0',
-          '#c9a96e',
-          '#a8884e',
-          '#7a6a4e',
-          '#5a4a3e',
-          '#3a2a2e',
-          '#c0885e',
-          '#d0986e',
-          '#a0704e',
-          '#805030',
-        ];
-        if (typeof Chart !== 'undefined') {
-          try {
-            // 强制同步 canvas 尺寸（避免不可见时 clientWidth=0 导致 chart 不渲染）
-            const cw = el.clientWidth || el.parentElement.clientWidth || 553,
-              ch = el.clientHeight || 280;
-            el.width = cw;
-            el.height = ch;
-            featureImportanceChart = new Chart(el.getContext('2d'), {
-              type: 'bar',
-              data: {
-                labels,
-                datasets: [{ label: '重要性', data, backgroundColor: colors.slice(0, labels.length), borderRadius: 4 }],
-              },
-              options: {
-                indexAxis: 'y',
-                responsive: true,
-                maintainAspectRatio: false,
-                scales: { x: { beginAtZero: true, grid: { display: false } }, y: { grid: { display: false } } },
-                plugins: { legend: { display: false } },
-              },
-            });
-            // 移除加载提示
-            const lt = parent?.querySelector('.loading-text');
-            if (lt) {
-              lt.remove();
-            }
-          } catch (e) {}
-        }
+  Promise.all([ensureChartJs(), safeFetch('/api/feature-importance').then((r) => r.json())])
+    .then(function (result) {
+      const d = result[1];
+      // 无论有无数据, 加载文案先移除
+      const lt = parent && parent.querySelector('.loading-text');
+      if (lt) {
+        lt.remove();
       }
+      if (!(d && d.success && d.importance && d.importance.length)) {
+        // 无数据兜底: 模型无特征重要性时不再永久转圈
+        if (parent && !parent.querySelector('.no-data-text')) {
+          const p = document.createElement('p');
+          p.className = 'no-data-text';
+          p.style.cssText = 'color:var(--text-light);font-size:0.85rem;text-align:center;padding:20px;';
+          p.textContent = '暂无特征数据';
+          parent.appendChild(p);
+        }
+        return;
+      }
+      const imp = d.importance.filter((x) => x.importance > 0.005).slice(0, 15);
+      const FEATURE_EN = {
+        辣度: 'Spiciness',
+        咸淡: 'Saltiness',
+        甜酸: 'Sweet-Sour',
+        热量: 'Calories',
+        价格: 'Price',
+        招牌: 'Signature',
+        评分: 'Rating',
+        用户辣度: 'Your spiciness',
+        用户咸淡: 'Your saltiness',
+        用户甜酸: 'Your sweet-sour',
+        用户热量: 'Your calories',
+        用户价格: 'Your price range',
+      };
+      const labels = imp.map((x) => (menuLang === 'en' && FEATURE_EN[x.feature]) || x.feature);
+      const data = imp.map((x) => x.importance);
+      const colors = [
+        '#8b1a1a',
+        '#b83a2a',
+        '#c0392b',
+        '#d45a4a',
+        '#e8a090',
+        '#e8d5b0',
+        '#c9a96e',
+        '#a8884e',
+        '#7a6a4e',
+        '#5a4a3e',
+        '#3a2a2e',
+        '#c0885e',
+        '#d0986e',
+        '#a0704e',
+        '#805030',
+      ];
+      if (typeof Chart === 'undefined') {
+        return; // 库加载失败的极端情况: 文案已移除, 不再转圈
+      }
+      try {
+        // 强制同步 canvas 尺寸（避免不可见时 clientWidth=0 导致 chart 不渲染）
+        const cw = el.clientWidth || el.parentElement.clientWidth || 553,
+          ch = el.clientHeight || 280;
+        el.width = cw;
+        el.height = ch;
+        featureImportanceChart = new Chart(el.getContext('2d'), {
+          type: 'bar',
+          data: {
+            labels,
+            datasets: [{ label: '重要性', data, backgroundColor: colors.slice(0, labels.length), borderRadius: 4 }],
+          },
+          options: {
+            indexAxis: 'y',
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: { x: { beginAtZero: true, grid: { display: false } }, y: { grid: { display: false } } },
+            plugins: { legend: { display: false } },
+          },
+        });
+      } catch (e) {}
     })
-    .catch(() => {
-      const lt = parent?.querySelector('.loading-text');
+    .catch(function () {
+      const lt = parent && parent.querySelector('.loading-text');
       if (lt) {
         lt.textContent = '加载失败';
       }
