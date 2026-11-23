@@ -1699,13 +1699,20 @@ function openDrinksModal(si) {
           '<div class="drinks-candidate-row" data-id="' +
           d.id +
           '" style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-bottom:1px dashed rgba(201,169,110,0.3);">' +
+          // 图/名点击 → 详情卡(2026-11-19 D: 与换菜弹窗同款详情入口, fromTable 语境按钮=单独添加)
+          '<span class="drink-detail-open" data-dish="' +
+          d.id +
+          '" role="button" tabindex="0" title="' +
+          L('查看详情', 'View details') +
+          '" style="display:flex;align-items:center;gap:10px;flex:1;min-width:0;cursor:pointer;">' +
           tileOf(d) +
-          '<div style="flex:1;min-width:0;">' +
-          '<div style="font-weight:600;font-size:0.9rem;">' +
+          '<span style="flex:1;min-width:0;">' +
+          '<span style="display:block;font-weight:600;font-size:0.9rem;text-decoration:none;">' +
           esc(dishNameOf(d)) +
-          '</div>' +
-          (d.serving ? '<div style="font-size:0.72rem;color:var(--text-light);">' + esc(d.serving) + '</div>' : '') +
-          '</div>' +
+          '</span>' +
+          (d.serving ? '<span style="display:block;font-size:0.72rem;color:var(--text-light);">' + esc(d.serving) + '</span>' : '') +
+          '</span>' +
+          '</span>' +
           '<div class="dish-name-serif" style="color:var(--primary-accent);font-size:0.92rem;flex:0 0 auto;margin-left:auto;">' +
           esc(formatPrice(d)) +
           '</div>' +
@@ -1743,6 +1750,12 @@ function openDrinksModal(si) {
         recalcTableSetTotalsAll();
         renderRows();
         if (typeof renderTableSets === 'function') renderTableSets();
+      });
+    });
+    // 详情入口: 图/名点击 → 菜品详情卡(席面语境按钮=单独添加)
+    listBox.querySelectorAll('.drink-detail-open').forEach(function (el) {
+      el.addEventListener('click', function () {
+        if (typeof showDishDetail === 'function') showDishDetail(parseInt(el.dataset.dish, 10), true);
       });
     });
     listBox.querySelectorAll('.drinks-step-btn').forEach(function (b) {
