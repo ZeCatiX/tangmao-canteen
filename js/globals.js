@@ -269,9 +269,10 @@ function addToCart(dish, qty, note) {
     saveCart(cart);
     updateCartBadge();
     if (add > q) {
-      showMessage('已加入购物车', '「' + dish.name + '」' + min + '个起售，已加 ' + add + ' 个', null, 2500);
+      // 2026-11-19 非关键提示改 toast: 不再弹 2.5 秒模态打断连续点餐
+      showToast('「' + dish.name + '」' + min + '个起售，已加 ' + add + ' 个');
     } else {
-      showMessage('已加入购物车', '「' + dish.name + '」已加入购物车', null, 2500);
+      showToast('「' + dish.name + '」已加入购物车');
     }
   }
   if (inDrinksMode) {
