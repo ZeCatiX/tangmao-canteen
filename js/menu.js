@@ -306,7 +306,21 @@ function showDishDetail(id, fromTable) {
             .map(function (rv) {
               const dt = rv.created_at ? new Date(rv.created_at).toLocaleDateString('zh-CN') : '';
               const stars = '★'.repeat(Math.round(rv.rating)) + '☆'.repeat(5 - Math.round(rv.rating));
-              return '<div style="margin-top:4px;">' + stars + ' <span style="color:var(--text-light);font-size:0.75rem;">' + dt + '</span></div>';
+              // 文字评价(2026-11-19): 有文字的显示文字行, 无文字只显示星级+日期
+              const commentLine = rv.comment
+                ? '<div style="font-size:0.78rem;color:var(--text);margin-top:2px;word-break:break-all;">“' +
+                  esc(rv.comment) +
+                  '”</div>'
+                : '';
+              return (
+                '<div style="margin-top:4px;">' +
+                stars +
+                ' <span style="color:var(--text-light);font-size:0.75rem;">' +
+                dt +
+                '</span>' +
+                commentLine +
+                '</div>'
+              );
             })
             .join('')
         : '<div style="font-size:0.8rem;color:var(--text-light);">暂无评价，期待您的评价</div>';

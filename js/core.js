@@ -1371,11 +1371,14 @@ function submitStarFeedback() {
     price: $g('price'),
     allergies: [],
   };
+  // 文字评价(2026-11-19): 可选, ≤120 字
+  const commentEl = document.getElementById('star-comment');
+  const comment = commentEl ? commentEl.value.trim().slice(0, 120) : '';
   const uid = currentUser || 'guest';
   safeFetch('/api/feedback', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ dishId: dish.id, score: starRatingValue, userPreferences: prefs, userId: uid }),
+    body: JSON.stringify({ dishId: dish.id, score: starRatingValue, userPreferences: prefs, userId: uid, comment }),
   })
     .then((r) => r.json())
     .then((d) => {
@@ -1396,6 +1399,10 @@ function submitStarFeedback() {
           const h = document.getElementById('star-hint');
           if (h) {
             h.textContent = '点击星星评分';
+          }
+          const sc = document.getElementById('star-comment');
+          if (sc) {
+            sc.value = '';
           }
           const sb = document.getElementById('star-submit-btn');
           if (sb) {

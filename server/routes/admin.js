@@ -273,11 +273,11 @@ function register(app, deps) {
       const dishFilter = (req.query.dish || '').toString().trim().slice(0, 60);
       const result = dishFilter
         ? await pool.query(
-            "SELECT f.id, f.dish_id, COALESCE(d.name, '已删除菜品(#' || f.dish_id || ')') as dish_name, f.rating, f.created_at FROM feedback f LEFT JOIN dishes d ON f.dish_id = d.id WHERE COALESCE(d.name, '') ILIKE $1 ORDER BY f.created_at DESC LIMIT 200",
+            "SELECT f.id, f.dish_id, COALESCE(d.name, '已删除菜品(#' || f.dish_id || ')') as dish_name, f.rating, f.comment, f.created_at FROM feedback f LEFT JOIN dishes d ON f.dish_id = d.id WHERE COALESCE(d.name, '') ILIKE $1 ORDER BY f.created_at DESC LIMIT 200",
             ['%' + dishFilter.replace(/[%_]/g, '\\$&') + '%']
           )
         : await pool.query(
-            "SELECT f.id, f.dish_id, COALESCE(d.name, '已删除菜品(#' || f.dish_id || ')') as dish_name, f.rating, f.created_at FROM feedback f LEFT JOIN dishes d ON f.dish_id = d.id ORDER BY f.created_at DESC LIMIT 50"
+            "SELECT f.id, f.dish_id, COALESCE(d.name, '已删除菜品(#' || f.dish_id || ')') as dish_name, f.rating, f.comment, f.created_at FROM feedback f LEFT JOIN dishes d ON f.dish_id = d.id ORDER BY f.created_at DESC LIMIT 50"
           );
       const dist = await pool.query('SELECT rating, COUNT(*) FROM feedback GROUP BY rating ORDER BY rating');
       res.json({ success: true, feedbacks: result.rows, distribution: dist.rows, filteredBy: dishFilter || null });
@@ -755,7 +755,7 @@ function register(app, deps) {
     try {
       const status = ['open', 'handled'].includes(req.query.status) ? req.query.status : 'open';
       const r = await db.query(
-        'SELECT id, table_number, call_type, status, created_at FROM service_calls WHERE status = $1 ORDER BY created_at DESC LIMIT 50',
+        'SELECT id, table_number, call_type, status, created_at, handled_at FROM service_calls WHERE status = $1 ORDER BY created_at DESC LIMIT 50',
         [status]
       );
       res.json({ success: true, calls: r.rows });

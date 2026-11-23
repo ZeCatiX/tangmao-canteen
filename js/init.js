@@ -671,6 +671,30 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!row) return;
     row.style.display = sessionStorage.getItem('lockedTable') ? 'block' : 'none';
   }, 2000);
+  // 呼叫状态回显(2026-11-19 C): 30s 轮询本桌最近呼叫进度——已通知→服务员已收到→已处理;
+  // 仅在用户点过呼叫(按钮禁用态)后才查询, 避免无谓请求; 已处理时行内提示更新
+  setInterval(function () {
+    const row = document.getElementById('service-call-row');
+    const btn = document.getElementById('service-call-btn');
+    const lt = sessionStorage.getItem('lockedTable');
+    if (!row || !btn || row.style.display === 'none' || !lt) return;
+    // 只在用户已呼叫过(按钮禁用)时轮询
+    if (!btn.disabled) return;
+    if (typeof safeFetch !== 'function') return;
+    safeFetch('/api/service-call/status?table=' + encodeURIComponent(lt))
+      .then((r) => r.json())
+      .then((d) => {
+        if (!d.success) return;
+        if (d.status === 'handled') {
+          btn.textContent = '✓ 服务员已处理';
+        } else if (d.status === 'open') {
+          if (!/已通知|已处理/.test(btn.textContent)) {
+            btn.textContent = '⏳ 服务员已收到';
+          }
+        }
+      })
+      .catch(function () {});
+  }, 30000);
   click('logout-home-btn', logout); // 首页退出登录按钮(2026-11-11 认证态双向化新增)
   click('back-to-preference', () => showSection('preference-section'));
   // 模态框隐藏前移出焦点：焦点留在弹窗内时隐藏会触发 aria-hidden 无障碍警告(Blocked aria-hidden)

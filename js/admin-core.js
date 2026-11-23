@@ -208,21 +208,50 @@ function addAnnouncementRow() {
 }
 // 服务呼叫(2026-11-12): 顾客一键呼叫 → 服务员在 admin 处理; 30s 轮询 open 列表, 无 open 时收横幅
 function loadServiceCalls() {
-  fetch('/api/admin/service-calls?status=open')
-    .then((r) => r.json())
-    .then((d) => {
+  // 并行拉 open(待处理)与 handled(已处理)——已处理折叠区展示今日记录, 防漏看+可复盘(2026-11-19 A)
+  Promise.all([
+    fetch('/api/admin/service-calls?status=open').then((r) => r.json()),
+    fetch('/api/admin/service-calls?status=handled').then((r) => r.json()),
+  ])
+    .then(function (results) {
       const banner = document.getElementById('service-calls-banner');
       const list = document.getElementById('service-calls-list');
       if (!banner || !list) return;
-      const calls = d.calls || [];
-      if (!calls.length) {
+      const calls = results[0].calls || [];
+      const handledAll = results[1].calls || [];
+      const today = new Date().toISOString().slice(0, 10);
+      const handledToday = handledAll.filter(function (c) {
+        return c.handled_at && c.handled_at.slice(0, 10) === today;
+      });
+      const TYPE = { water: '🍵 加水', tableware: '🥢 加餐具', bill: '💳 结账', other: '🔔 其他服务' };
+      // 折叠的「今日已处理」区块: 无记录时不渲染
+      let handledHtml = '';
+      if (handledToday.length) {
+        handledHtml =
+          '<div style="margin-top:8px;"><div class="handled-calls-head" role="button" tabindex="0" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.75rem;color:var(--text-light);">' +
+          '<span class="handled-arrow">▸</span> 今日已处理 · ' +
+          handledToday.length +
+          ' 条<span style="flex:1;border-top:1px dashed rgba(201,169,110,0.3);"></span></div>' +
+          '<div class="handled-calls-items" style="display:none;">' +
+          handledToday
+            .map(function (c) {
+              const t = (c.handled_at || c.created_at) ? new Date(c.handled_at || c.created_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
+              return (
+                '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 8px;font-size:0.78rem;color:var(--text-light);">' +
+                '<span>📍 ' + esc(c.table_number) + ' 号桌 · ' + (TYPE[c.call_type] || esc(c.call_type)) + ' · ' + t + ' 已处理</span>' +
+                '</div>'
+              );
+            })
+            .join('') +
+          '</div></div>';
+      }
+      if (!calls.length && !handledToday.length) {
         banner.style.display = 'none';
         list.innerHTML = '';
         return;
       }
-      const TYPE = { water: '🍵 加水', tableware: '🥢 加餐具', bill: '💳 结账', other: '🔔 其他服务' };
       banner.style.display = 'block';
-      list.innerHTML = calls
+      const openHtml = calls
         .map(function (c) {
           const t = c.created_at ? new Date(c.created_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
           return (
@@ -233,8 +262,24 @@ function loadServiceCalls() {
           );
         })
         .join('');
+      list.innerHTML = openHtml + handledHtml;
+      bindHandledToggle();
     })
-    .catch((e) => console.warn('公告/服务呼叫加载失败:', e));
+    .catch(function (e) {
+      console.warn('服务呼叫加载失败:', e);
+    });
+}
+function bindHandledToggle() {
+  const head = document.querySelector('#handled-calls-sec .handled-calls-head');
+  if (!head) return;
+  head.onclick = function () {
+    const wrap = document.querySelector('#handled-calls-sec .handled-calls-items');
+    if (!wrap) return;
+    const open = wrap.style.display !== 'none';
+    wrap.style.display = open ? 'none' : 'block';
+    const arrow = head.querySelector('.handled-arrow');
+    if (arrow) arrow.textContent = open ? '▸' : '▾';
+  };
 }
 window.handleServiceCall = function (id) {
   fetch('/api/admin/service-calls/' + id + '/handle', { method: 'POST' })
@@ -276,7 +321,7 @@ function loadFeedback(dishFilter) {
   fetch('/api/admin/feedback-summary' + qs).then(r => r.json()).then(d => {
     if (!d.success) return;
     document.querySelector('#feedback-table tbody').innerHTML = d.feedbacks.map((x, i) =>
-      `<tr><td>${i+1}</td><td>${esc(x.dish_name||'未知')}</td><td><span class="badge ${x.rating >= 4 ? 'bg-success' : x.rating >= 3 ? 'bg-warning' : 'bg-danger'}" style="border-radius:4px;">${x.rating}</span></td><td style="font-size:0.78rem;color:var(--text-light);">${new Date(x.created_at).toLocaleString()}</td></tr>`
+      `<tr><td>${i+1}</td><td>${esc(x.dish_name||'未知')}</td><td><span class="badge ${x.rating >= 4 ? 'bg-success' : x.rating >= 3 ? 'bg-warning' : 'bg-danger'}" style="border-radius:4px;">${x.rating}</span></td><td style="font-size:0.78rem;color:var(--text-light);">${esc(x.comment||'—')}</td><td style="font-size:0.78rem;color:var(--text-light);">${new Date(x.created_at).toLocaleString()}</td></tr>`
     ).join('');
     // 渲染评分分布chart（等待canvas渲染完成）
     renderRatingChart(d.distribution);

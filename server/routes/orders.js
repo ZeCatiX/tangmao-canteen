@@ -594,6 +594,35 @@ function register(app, deps) {
     }
   });
 
+  // 呼叫状态回显(2026-11-19 C): 顾客端轮询本桌最近一次呼叫的处理进度(公开, 只暴露状态无敏感信息)。
+  // 2 小时前的呼叫视为过期(隔桌/隔天), 返回 none 让顾客端复位
+  app.get('/api/service-call/status', async (req, res) => {
+    try {
+      const tableNumber = String((req.query.table || '')).trim();
+      if (!/^[0-9]{1,2}$/.test(tableNumber) && tableNumber !== '打包') {
+        return res.status(400).json({ success: false, error: '桌号格式不正确' });
+      }
+      const r = await pool.query(
+        "SELECT status, call_type, created_at, handled_at FROM service_calls WHERE table_number = $1 AND created_at > NOW() - INTERVAL '2 hours' ORDER BY created_at DESC LIMIT 1",
+        [tableNumber]
+      );
+      if (!r.rows.length) {
+        return res.json({ success: true, status: 'none' });
+      }
+      const row = r.rows[0];
+      res.json({
+        success: true,
+        status: row.status,
+        call_type: row.call_type,
+        created_at: row.created_at,
+        handled_at: row.handled_at,
+      });
+    } catch (e) {
+      logger.error('呼叫状态查询错误:', e.message);
+      serverError(res);
+    }
+  });
+
   app.post('/api/order/:id/rush', rushLimiter, softAuth, async (req, res) => {
     try {
       const orderId = parseInt(req.params.id);
@@ -760,7 +789,7 @@ function register(app, deps) {
   // 反馈 API（软身份验证）
   app.post('/api/feedback', softAuth, async (req, res) => {
     try {
-      const { dishId, score, userPreferences } = req.body;
+      const { dishId, score, userPreferences, comment } = req.body;
       if (score === undefined) {
         return res.status(400).json({ success: false, error: '缺少必要参数' });
       }
@@ -772,14 +801,17 @@ function register(app, deps) {
       if (dishIdNum === null || isNaN(dishIdNum) || dishIdNum < 0) {
         return res.status(400).json({ success: false, error: '无效的菜品 ID' });
       }
+      // 文字评价(2026-11-19): 可选, ≤120 字, 空白视为无
+      const commentText = typeof comment === 'string' ? comment.trim().slice(0, 120) : '';
       // dishId 为 0 表示整体满意度，允许
       // 优先使用 token 验证的用户 ID
       const effectiveUserId = getUser(req);
-      await pool.query('INSERT INTO feedback (dish_id, user_id, rating, user_preferences) VALUES ($1,$2,$3,$4)', [
+      await pool.query('INSERT INTO feedback (dish_id, user_id, rating, user_preferences, comment) VALUES ($1,$2,$3,$4,$5)', [
         dishIdNum,
         effectiveUserId,
         scoreNum,
         userPreferences ? JSON.stringify(userPreferences) : '{}',
+        commentText || null,
       ]);
       res.json({ success: true, message: '反馈成功' });
     } catch (e) {
@@ -796,13 +828,14 @@ function register(app, deps) {
         return res.status(400).json({ success: false, error: '参数无效' });
       }
       const r = await pool.query(
-        "SELECT rating, user_preferences, created_at FROM feedback WHERE dish_id = $1 ORDER BY created_at DESC LIMIT 5",
+        "SELECT rating, comment, created_at FROM feedback WHERE dish_id = $1 ORDER BY created_at DESC LIMIT 5",
         [dishId]
       );
       res.json({
         success: true,
         reviews: r.rows.map((row) => ({
           rating: parseFloat(row.rating) || 0,
+          comment: row.comment || null,
           created_at: row.created_at,
         })),
         count: r.rows.length,
