@@ -596,7 +596,14 @@ app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html'))
 app.get('/kitchen', (req, res) => res.sendFile(path.join(__dirname, 'kitchen.html')));
 app.get('/favicon.ico', (req, res) => res.sendFile(path.join(__dirname, 'assets', 'brand', 'favicon-64.png')));
 app.get('/api/announcement', (req, res) => {
-  res.json({ success: true, announcement: announcements });
+  // 公告 v2: items=启用且未过期的条目(顾客端渲染多条); announcement 字段为 v1 兼容(旧缓存页面不白屏)
+  const items = activeAnnouncementItems();
+  const first = items[0];
+  res.json({
+    success: true,
+    items,
+    announcement: { text: first ? first.text : '', active: items.length > 0, updatedAt: first ? first.updatedAt : null },
+  });
 });
 app.get('/api/dishes', (req, res) => {
   // 估清日切懒挂点: 隔天首个菜单请求自动复位昨日售罄(DB+内存), 无需重启/定时任务
@@ -696,22 +703,61 @@ app.use('/api/admin', adminAuth);
 // 共享运行时开关:admin 域(settings POST/retrain 守卫)与本文件 checkAndRetrain 定时器读写同一份。
 // 拆分时曾丢此声明——rs 块的 Object.assign 被 try/catch 吞掉,30 分钟后的 checkAndRetrain 触发未处理 rejection 崩进程
 const runtimeSettings = { autoRetrain: false };
-// 店内公告(2026-11-12): admin 发布 → 顾客首页横幅展示; 独立文件(内容数据与开关设置分离)
+// 店内公告 v2(2026-11-23 丰富化): 多条公告(类型/有效期/启用)—— 顾客端只展示「启用且未过期」的条目。
+// 兼容 v1 旧文件 {text, updatedAt, active}: 自动迁移为单条 notice 型 items。
 // 注意: 必须定义在 admin 路由 register 调用之前(deps 引用), 故置于 runtimeSettings 同段
 const ANNOUNCEMENTS_PATH = path.join(__dirname, 'announcements.json');
-let announcements = { text: '', updatedAt: null, active: false };
-try {
-  const _ann = JSON.parse(fs.readFileSync(ANNOUNCEMENTS_PATH, 'utf8'));
-  if (_ann && typeof _ann === 'object') announcements = Object.assign(announcements, _ann);
-} catch (e) {
-  /* 首次运行无文件，用默认值 */
-}
+const ANNOUNCEMENT_TYPES = ['new', 'promo', 'notice'];
+let announcements = { version: 2, items: [] };
+(function loadAnnouncements() {
+  let _ann = null;
+  try {
+    _ann = JSON.parse(fs.readFileSync(ANNOUNCEMENTS_PATH, 'utf8'));
+  } catch (e) {
+    return; // 首次运行无文件
+  }
+  if (!_ann || typeof _ann !== 'object') return;
+  if (Array.isArray(_ann.items)) {
+    // v2: 逐条规整(防手改文件破坏结构)
+    announcements.items = _ann.items
+      .filter((it) => it && typeof it.text === 'string' && it.text.trim())
+      .map((it, i) => ({
+        id: typeof it.id === 'string' && it.id ? it.id : 'a-' + (i + 1) + '-' + Date.now().toString(36),
+        text: it.text.trim().slice(0, 200),
+        type: ANNOUNCEMENT_TYPES.includes(it.type) ? it.type : 'notice',
+        active: it.active === true,
+        until: typeof it.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(it.until) ? it.until : null,
+        updatedAt: it.updatedAt || null,
+      }));
+  } else if (typeof _ann.text === 'string') {
+    // v1 迁移: 单条公告 → items
+    announcements.items = [
+      {
+        id: 'a-legacy-' + Date.now().toString(36),
+        text: _ann.text.trim().slice(0, 200),
+        type: 'notice',
+        active: _ann.active === true,
+        until: null,
+        updatedAt: _ann.updatedAt || null,
+      },
+    ];
+  }
+})();
 function saveAnnouncements() {
   try {
     fs.writeFileSync(ANNOUNCEMENTS_PATH, JSON.stringify(announcements, null, 2));
   } catch (e) {
     logger.warn('保存店内公告失败: ' + (e?.message || ''));
   }
+}
+// 顾客端视图: 仅启用且未过期的条目(按更新时间倒序, 最多 5 条)
+function activeAnnouncementItems() {
+  const today = new Date().toISOString().slice(0, 10);
+  return announcements.items
+    .filter((it) => it.active && (!it.until || it.until >= today))
+    .sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''))
+    .slice(0, 5)
+    .map((it) => ({ id: it.id, text: it.text, type: it.type, until: it.until }));
 }
 
 // 桌码管理（A2）：批量生成签名桌码链接（协议/域名取自请求头，支持反代与隧道）

@@ -70,34 +70,141 @@ document.querySelectorAll('[data-page]').forEach(a => {
   });
 });
 
-// 店内公告管理(2026-11-12): dashboard 编辑卡 → announcements.json → 顾客首页横幅
+// 店内公告 v2(2026-11-23 丰富化): 列表编辑器——多条公告(文本/类型/有效期/启用), 保存全量替换。
+// 顾客首页只展示 启用且未过期 的条目(server.js activeAnnouncementItems 同口径)。
+const ANN_TYPE_LABEL = { new: '新品上市', promo: '限时优惠', notice: '温馨提示' };
+let _announcementItems = []; // 当前编辑中的条目(保存前仅在内存)
 function loadAnnouncementAdmin() {
   // fetch 拦截器自动注入 /api/admin/* 的 Authorization(无需手动头)
   fetch('/api/admin/announcement')
     .then((r) => r.json())
     .then((d) => {
       if (!d.success) return;
-      const a = d.announcement || {};
-      const t = document.getElementById('announcement-text');
-      const cb = document.getElementById('announcement-active');
-      if (t) t.value = a.text || '';
-      if (cb) cb.checked = a.active === true;
+      _announcementItems = Array.isArray(d.items) ? d.items : [];
+      if (!_announcementItems.length) {
+        _announcementItems = [{ id: null, text: '', type: 'notice', active: true, until: null }];
+      }
+      renderAnnouncementEditor();
     })
     .catch((e) => console.warn('公告/服务呼叫加载失败:', e));
 }
+function renderAnnouncementEditor() {
+  const box = document.getElementById('announcement-list');
+  if (!box) return;
+  box.innerHTML = _announcementItems
+    .map(function (it, i) {
+      const expired = it.until && it.until < new Date().toISOString().slice(0, 10);
+      return (
+        '<div class="announcement-edit-row" data-idx="' + i + '" style="border:1px dashed rgba(201,169,110,0.4);border-radius:10px;padding:8px 10px;margin-bottom:8px;">' +
+        '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+        '<select class="form-select form-select-sm ann-type" data-idx="' + i + '" style="width:auto;flex:0 0 auto;font-size:0.8rem;">' +
+        '<option value="new"' + (it.type === 'new' ? ' selected' : '') + '>🆕 新品上市</option>' +
+        '<option value="promo"' + (it.type === 'promo' ? ' selected' : '') + '>🏷️ 限时优惠</option>' +
+        '<option value="notice"' + (it.type === 'notice' ? ' selected' : '') + '>📢 温馨提示</option>' +
+        '</select>' +
+        '<input type="text" class="form-control form-control-sm ann-text" data-idx="' + i + '" maxlength="200" value="' +
+        esc(it.text).replace(/"/g, '&quot;') +
+        '" placeholder="公告内容…（最长 200 字）" style="flex:1;min-width:180px;font-size:0.85rem;">' +
+        '<button type="button" class="btn btn-sm btn-outline-danger ann-del" data-idx="' + i + '" title="删除此条" style="border-radius:14px;padding:1px 10px;font-size:0.75rem;flex:0 0 auto;">✕</button>' +
+        '</div>' +
+        '<div style="display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap;font-size:0.8rem;">' +
+        '<span class="form-check" style="margin:0;"><input type="checkbox" class="form-check-input ann-active" data-idx="' + i + '"' + (it.active ? ' checked' : '') + '><span style="font-size:0.8rem;">启用展示</span></span>' +
+        '<span style="color:var(--text-light);">展示至</span>' +
+        '<input type="date" class="form-control form-control-sm ann-until" data-idx="' + i + '" value="' + (it.until || '') + '" style="width:auto;font-size:0.8rem;">' +
+        (expired ? '<span style="font-size:0.72rem;color:var(--primary-accent);">已过期(顾客端已隐藏, 改日期或删除)</span>' : '') +
+        '</div>' +
+        '</div>'
+      );
+    })
+    .join('');
+  if (!_announcementItems.length) {
+    box.innerHTML = '<div style="color:var(--text-light);font-size:0.82rem;padding:6px 0;">暂无公告，点下方「＋ 新增公告」添加</div>';
+  }
+  // 行内控件: 类型/启用/日期即时写回内存, 文本用 input 事件(防粘贴丢失)
+  box.querySelectorAll('.ann-type').forEach(function (sel) {
+    sel.addEventListener('change', function () { _announcementItems[parseInt(sel.dataset.idx, 10)].type = sel.value; });
+  });
+  box.querySelectorAll('.ann-text').forEach(function (inp) {
+    inp.addEventListener('input', function () { _announcementItems[parseInt(inp.dataset.idx, 10)].text = inp.value; });
+  });
+  box.querySelectorAll('.ann-active').forEach(function (cb) {
+    cb.addEventListener('change', function () { _announcementItems[parseInt(cb.dataset.idx, 10)].active = cb.checked; });
+  });
+  box.querySelectorAll('.ann-until').forEach(function (inp) {
+    inp.addEventListener('change', function () { _announcementItems[parseInt(inp.dataset.idx, 10)].until = inp.value || null; });
+  });
+  box.querySelectorAll('.ann-del').forEach(function (b) {
+    b.addEventListener('click', function () {
+      _announcementItems.splice(parseInt(b.dataset.idx, 10), 1);
+      renderAnnouncementEditor();
+    });
+  });
+}
 function saveAnnouncementAdmin() {
-  const text = (document.getElementById('announcement-text') || {}).value || '';
-  const active = !!(document.getElementById('announcement-active') || {}).checked;
+  // 保存前从 DOM 全量同步行控件(文本/类型/启用/日期)——防程序化赋值或输入法 composition 漏事件
+  document.querySelectorAll('#announcement-list .announcement-edit-row').forEach(function (row) {
+    const i = parseInt(row.dataset.idx, 10);
+    const it = _announcementItems[i];
+    if (!it) return;
+    const t = row.querySelector('.ann-text');
+    const ty = row.querySelector('.ann-type');
+    const cb = row.querySelector('.ann-active');
+    const un = row.querySelector('.ann-until');
+    if (t) it.text = t.value;
+    if (ty) it.type = ty.value;
+    if (cb) it.active = cb.checked;
+    if (un) it.until = un.value || null;
+  });
+  const items = _announcementItems.map(function (it) {
+    return { id: it.id, text: it.text, type: it.type, active: it.active === true, until: it.until || null };
+  });
   fetch('/api/admin/announcement', {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, active }),
+    body: JSON.stringify({ items }),
   })
     .then((r) => r.json())
     .then((d) => {
-      showToast(d.success ? '公告已保存' : d.error || '保存失败', d.success ? 'success' : 'error');
+      if (d.success && Array.isArray(d.items)) {
+        _announcementItems = d.items;
+        renderAnnouncementEditor();
+        // showToast 是 register 闭包内函数, 顶层不可见——保存结果用提示条展示(非阻断)
+        showToastSafe('公告已保存（启用且未过期的条目顾客端立即可见）');
+      } else {
+        showToastSafe(d.error || '保存失败');
+      }
     })
-    .catch(() => showToast('保存失败：网络错误', 'error'));
+    .catch(() => showToastSafe('保存失败：网络错误'));
+}
+// 顶层可用的轻量提示条(admin-core 顶层看不到 register 闭包的 showToast)
+function showToastSafe(text) {
+  let box = document.getElementById('admin-inline-toast');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'admin-inline-toast';
+    box.style.cssText =
+      'position:fixed;bottom:80px;left:50%;transform:translateX(-50%);z-index:3000;background:rgba(30,20,12,0.92);color:#f0e6d8;padding:8px 18px;border-radius:20px;border:1px solid rgba(201,169,110,0.5);font-size:0.85rem;transition:opacity 0.3s;pointer-events:none;';
+    document.body.appendChild(box);
+  }
+  box.textContent = text;
+  box.style.opacity = '1';
+  clearTimeout(showToastSafe._t);
+  showToastSafe._t = setTimeout(function () {
+    box.style.opacity = '0';
+  }, 2400);
+}
+function addAnnouncementRow() {
+  _announcementItems.push({ id: null, text: '', type: 'notice', active: true, until: null });
+  renderAnnouncementEditor();
+  // 滚到新行并聚焦文本框
+  const box = document.getElementById('announcement-list');
+  const rows = box.querySelectorAll('.announcement-edit-row');
+  const last = rows[rows.length - 1];
+  if (last) {
+    last.scrollIntoView({ block: 'center' });
+    const inp = last.querySelector('.ann-text');
+    if (inp) inp.focus();
+  }
 }
 // 服务呼叫(2026-11-12): 顾客一键呼叫 → 服务员在 admin 处理; 30s 轮询 open 列表, 无 open 时收横幅
 function loadServiceCalls() {
@@ -978,6 +1085,7 @@ document.getElementById('dishModal').addEventListener('hide.bs.modal', function(
     loadStats(); loadPopularDishes(); loadFeedback(); loadDishes(); loadPreferenceStats(); loadModelInfo(); loadMonitor(); loadNotifications();
     loadAnnouncementAdmin();
     document.getElementById('announcement-save-btn')?.addEventListener('click', saveAnnouncementAdmin);
+    document.getElementById('announcement-add-btn')?.addEventListener('click', addAnnouncementRow);
     loadServiceCalls();
     setInterval(loadServiceCalls, 30000); // 服务呼叫 30s 轮询(防顾客呼叫被漏看)
   } else {

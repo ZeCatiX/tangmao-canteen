@@ -795,25 +795,47 @@ function register(app, deps) {
     }
   });
 
-  // 店内公告(2026-11-12): admin 发布 → 顾客首页横幅(announcements.json 持久化)
+  // 店内公告 v2(2026-11-23 丰富化): 多条公告(文本/类型/有效期/启用)—— items 全量替换保存。
+  // 顾客端只展示 active 且未过期的条目(server.js activeAnnouncementItems)。
   app.put('/api/admin/announcement', (req, res) => {  // 鉴权由 app.use('/api/admin', adminAuth) 前缀中间件统一覆盖
     try {
-      const { text, active } = req.body || {};
-      if (text !== undefined) {
-        if (typeof text !== 'string') {
-          return res.status(400).json({ success: false, error: '公告内容无效' });
-        }
-        if (text.length > 200) {
-          return res.status(400).json({ success: false, error: '公告最长 200 字' });
-        }
-        announcements.text = text.trim();
+      const body = req.body || {};
+      // 兼容 v1 单条保存({text, active}): 包装成单条 notice
+      let incoming = Array.isArray(body.items) ? body.items : null;
+      if (!incoming && typeof body.text === 'string') {
+        incoming = [{ text: body.text, type: 'notice', active: body.active === true, until: null }];
       }
-      if (typeof active === 'boolean') {
-        announcements.active = active;
+      if (!Array.isArray(incoming)) {
+        return res.status(400).json({ success: false, error: '公告数据无效' });
       }
-      announcements.updatedAt = new Date().toISOString();
+      if (incoming.length > 10) {
+        return res.status(400).json({ success: false, error: '公告最多 10 条' });
+      }
+      const now = new Date().toISOString();
+      const cleaned = [];
+      for (const it of incoming) {
+        if (!it || typeof it !== 'object') {
+          return res.status(400).json({ success: false, error: '公告条目无效' });
+        }
+        const text = typeof it.text === 'string' ? it.text.trim() : '';
+        if (!text || text.length > 200) {
+          return res.status(400).json({ success: false, error: '公告内容需 1-200 字' });
+        }
+        const type = ['new', 'promo', 'notice'].includes(it.type) ? it.type : 'notice';
+        const until = typeof it.until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(it.until) ? it.until : null;
+        cleaned.push({
+          id: typeof it.id === 'string' && it.id ? it.id : 'a-' + (cleaned.length + 1) + '-' + Date.now().toString(36),
+          text,
+          type,
+          active: it.active === true,
+          until,
+          updatedAt: now,
+        });
+      }
+      announcements.version = 2;
+      announcements.items = cleaned;
       saveAnnouncements();
-      res.json({ success: true, announcement: { ...announcements } });
+      res.json({ success: true, items: cleaned.map((c) => ({ ...c })) });
     } catch (e) {
       logger.error('店内公告保存失败:', e.message);
       res.status(500).json({ success: false, error: '服务器内部错误' });
@@ -821,7 +843,7 @@ function register(app, deps) {
   });
 
   app.get('/api/admin/announcement', (req, res) => {
-    res.json({ success: true, announcement: { ...announcements } });
+    res.json({ success: true, items: (announcements.items || []).map((c) => ({ ...c })) });
   });
 
   app.get('/api/admin/recommendation-effect', (req, res) => {
