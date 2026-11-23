@@ -405,17 +405,25 @@ function register(app, deps) {
       if (religionEff) {
         effPools = tableRecommend.filterByReligion(pools, religionEff);
       }
-      // 已点菜排除：仅登录用户提供（游客无身份，不做已点排除——换桌/新客不继承他人记录）
-      // 登录用户：客户端 excludeIds + 本桌进行中订单 +（可选）近 N 天吃过
+      // 已点菜排除：登录用户=客户端 excludeIds + 本桌进行中订单 +（可选）近 N 天吃过
+      // 席面补菜(2026-11-23): supplement=true 时 avoidOrdered 开关控制——开(默认)=避开已点(排除集同上且游客补菜同样生效,
+      // 游客 excludeIds 为 deliberate 意愿); 关=允许已点菜再次入选(顾客明确要求重复时)
       const isLoggedIn = req.user && req.user.username && req.user.username !== 'guest';
-      const orderedIds = new Set(isLoggedIn ? params.excludeIds : []);
-      // 拉黑菜排除（2026-11-05）：席面此前从未排除 users.blacklist，顾客拉黑的菜会被排进三套席面
-      const blacklistedIds = await getBlacklistedIds(req);
-      if (isLoggedIn) {
+      const supplementMode = req.body.supplement === true;
+      const avoidOrdered = supplementMode ? req.body.avoidOrdered !== false : true;
+      const honorExclude = supplementMode || isLoggedIn;
+      const orderedIds = new Set();
+      if (honorExclude && Array.isArray(params.excludeIds)) {
+        params.excludeIds.map((n) => parseInt(n)).filter(Number.isFinite).forEach((id) => orderedIds.add(id));
+      }
+      // 本桌进行中订单的排除跟随 avoidOrdered: 避开=排除已上桌菜; 不避开=允许再次推荐(顾客明确选择重复)
+      if (avoidOrdered) {
         (
           await collectOrderedDishIds({ tableNumber: params.tableNumber, avoidRecentDays: params.avoidRecentDays, req })
         ).forEach((id) => orderedIds.add(id));
       }
+      // 拉黑菜排除（2026-11-05）：席面此前从未排除 users.blacklist，顾客拉黑的菜会被排进三套席面
+      const blacklistedIds = await getBlacklistedIds(req);
       // 跨池按 id 去重后浅克隆打分（不污染共享缓存 state.dishData）
       const union = [];
       const seen = new Set();
