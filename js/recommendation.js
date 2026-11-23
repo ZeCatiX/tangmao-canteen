@@ -1281,6 +1281,7 @@ const SWAP_POOL_TABS = [
   ['cold', '凉菜'],
   ['staple', '小吃'],
 ];
+const swapScrollByPool = {}; // 各池候选列表的滚动位置记忆(切标签往返不丢)
 function openSwapModal(si, dishId, pool) {
   const s = tableSets[si];
   if (!s) return;
@@ -1330,6 +1331,8 @@ function openSwapModal(si, dishId, pool) {
     tabsBox.querySelectorAll('.swap-pool-tab').forEach(function (b) {
       b.addEventListener('click', function () {
         if (b.dataset.pool === curPool) return;
+        // 离开当前池前先记住它的浏览位置(再切回来时还原)
+        swapScrollByPool[curPool] = listBox.scrollTop;
         curPool = b.dataset.pool;
         renderTabs();
         load();
@@ -1376,20 +1379,25 @@ function openSwapModal(si, dishId, pool) {
             esc(c.name) +
             '" loading="lazy" style="width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;">'
           : emojiTile(esc(c.image_url || '🍽️'));
-        const badges =
-          (c.swappedOut
-            ? '<span style="font-size:0.68rem;background:rgba(201,169,110,0.18);color:var(--gold);border-radius:10px;padding:1px 8px;">' +
-              L('曾换出·可选回', 'Swapped out') +
-              '</span>'
-            : '') +
-          (c.inBudget
-            ? ''
-            : '<span style="font-size:0.68rem;background:rgba(192,57,43,0.12);color:var(--primary-accent);border-radius:10px;padding:1px 8px;">' +
-              L('超档位', 'Over budget') +
-              '</span>') +
-          (c.matchPct > 0
-            ? '<span style="font-size:0.68rem;color:var(--text-light);">AI ' + c.matchPct + '%</span>'
-            : '');
+            const badges =
+              (c.swappedOut
+                ? '<span style="font-size:0.68rem;background:rgba(201,169,110,0.18);color:var(--gold);border-radius:10px;padding:1px 8px;">' +
+                  L('曾换出·可选回', 'Swapped out') +
+                  '</span>'
+                : '') +
+              (c.inBudget
+                ? ''
+                : '<span style="font-size:0.68rem;background:rgba(192,57,43,0.12);color:var(--primary-accent);border-radius:10px;padding:1px 8px;">' +
+                  L('超档位', 'Over budget') +
+                  '</span>') +
+              ((typeof getCart === 'function' ? getCart() : []).some(function (x) { return x.id === c.id; })
+                ? '<span style="font-size:0.68rem;background:rgba(39,174,96,0.14);color:#27ae60;border-radius:10px;padding:1px 8px;">' +
+                  L('已在购物车', 'In cart') +
+                  '</span>'
+                : '') +
+              (c.matchPct > 0
+                ? '<span style="font-size:0.68rem;color:var(--text-light);">AI ' + c.matchPct + '%</span>'
+                : '');
         // 2026-11-18 交互细化: 整行点击不再直接换——图/名/详情按钮看详情卡(叠在候选列表上层),
         // 右侧"换入"按钮才执行换; 顾客先了解后决定, 两步分离不误触
         return (
@@ -1482,7 +1490,10 @@ function openSwapModal(si, dishId, pool) {
           }
           html += g.items.map(rowHtml).join('');
         });
+        // 滚动位置还原: 该池上次浏览到的位置(首次进入该池=顶部)
+        const keepScroll = swapScrollByPool[curPool] || 0;
         listBox.innerHTML = html;
+        listBox.scrollTop = keepScroll;
         // 图片加载失败(路径失效)的兜底: 换成 emoji 占位瓷砖
         listBox.querySelectorAll('.swap-candidate-row img').forEach(function (im) {
           im.addEventListener('error', function () {
@@ -1548,6 +1559,7 @@ function openSwapModalRender(outDish) {
       if (e.target === modal) closeSwapModal();
     });
     document.getElementById('swap-modal-close').addEventListener('click', closeSwapModal);
+    bindModalEsc();
   }
   document.getElementById('swap-modal-dish').textContent = outDish
     ? (typeof dishNameOf === 'function' ? dishNameOf(outDish) : outDish.name) || ''
@@ -1557,6 +1569,21 @@ function openSwapModalRender(outDish) {
 function closeSwapModal() {
   const modal = document.getElementById('swap-modal');
   if (modal) modal.style.display = 'none';
+}
+// 弹窗 Esc 关闭(2026-11-19): 换菜/饮品两弹窗共用一个全局监听, Esc 依次关最上层的
+function bindModalEsc() {
+  if (window._modalEscBound) return;
+  window._modalEscBound = true;
+  document.addEventListener('keydown', function (e) {
+    if (e.key !== 'Escape') return;
+    const sm = document.getElementById('swap-modal');
+    const dm = document.getElementById('drinks-modal');
+    if (sm && sm.style.display === 'flex') {
+      closeSwapModal();
+      return;
+    }
+    if (dm && dm.style.display === 'flex') closeDrinksModal();
+  });
 }
 // ═══ 席面配饮弹窗(2026-11-19): 去选饮品从跳转菜单页改为弹窗直选(用户反馈跳转体验差) ═══
 // 候选=全部在售饮品, 数据源 window.dishData 本地零请求; 按子系列 tags(特调/花酒/茶饮/一醉千年/葡萄酒/液体面包/缤纷)分段;
@@ -1606,6 +1633,7 @@ function openDrinksModal(si) {
       if (e.target === modal) closeDrinksModal();
     });
     document.getElementById('drinks-modal-close').addEventListener('click', closeDrinksModal);
+    bindModalEsc();
   }
   document.getElementById('drinks-modal-set').textContent = '「' + s.style + '」';
   modal.style.display = 'flex';
@@ -1701,7 +1729,10 @@ function openDrinksModal(si) {
           '</div>';
       });
     });
+    // 滚动位置保留: 加入/步进重渲染后不打断浏览位置
+    const keepScroll = listBox.scrollTop;
     listBox.innerHTML = html;
+    listBox.scrollTop = keepScroll;
     // 行内动作: 加入/步进复用既有链路(addToCart 登记 chosenDrinkIds / changeTableDrinkQty 含总价重算),
     // 再 recalc + renderTableSets 让席面行与总计联动
     listBox.querySelectorAll('.drinks-add-btn').forEach(function (b) {

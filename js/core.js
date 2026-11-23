@@ -881,6 +881,26 @@ function showMessage(title, msg, callback, autoClose) {
   }
 }
 
+// 轻量 toast(2026-11-19): 非关键提示(筛选重置/已加入购物车等)不再用模态弹窗打断操作——
+// 底部居中浮出, 2.2 秒自动淡出, 不拦截任何点击; 需要用户决策的消息仍走 showMessage 模态
+function showToast(text) {
+  let box = document.getElementById('app-toast');
+  if (!box) {
+    box = document.createElement('div');
+    box.id = 'app-toast';
+    box.setAttribute('role', 'status');
+    box.style.cssText =
+      'position:fixed;bottom:84px;left:50%;transform:translateX(-50%);z-index:3000;background:rgba(30,20,12,0.92);color:#f0e6d8;padding:8px 18px;border-radius:20px;border:1px solid rgba(201,169,110,0.5);font-size:0.85rem;box-shadow:0 6px 20px rgba(0,0,0,0.35);transition:opacity 0.3s;pointer-events:none;max-width:80vw;text-align:center;opacity:0;';
+    document.body.appendChild(box);
+  }
+  box.textContent = text;
+  box.style.opacity = '1';
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(function () {
+    box.style.opacity = '0';
+  }, 2200);
+}
+
 function showDataset() {
   sessionStorage.setItem('datasetScrollY', window.scrollY);
   showSection('dataset-section');

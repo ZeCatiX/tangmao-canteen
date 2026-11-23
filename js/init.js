@@ -353,14 +353,14 @@ document.addEventListener('DOMContentLoaded', function () {
             if (d.success && d.dishes.length) {
               dishData = filterVisibleDishes(d.dishes);
               renderMenuTable();
-              showMessage('提示', '筛选条件已重置');
+              showToast(typeof L === 'function' ? L('筛选条件已重置', 'Filters reset') : '筛选条件已重置');
             }
           })
           .catch(() => showMessage('提示', '数据加载失败，请刷新页面'));
         return;
       }
       renderMenuTable();
-      showMessage('提示', '筛选条件已重置');
+      showToast(typeof L === 'function' ? L('筛选条件已重置', 'Filters reset') : '筛选条件已重置');
     });
   }
   click('nav-user', (e) => {

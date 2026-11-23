@@ -267,17 +267,24 @@ function renderRoundsHTML(rounds, hasPending) {
         // "当前轮"=正在攒单的轮(购物车待加菜区), 不是"数组最后一轮"(2026-11-17):
         // 加菜进行中时所有已结算轮都是过去轮, 只有购物车清空(刚结算完/回看)时最后一轮才是当前轮
         cur = o.i === lastIdx && !hasPending;
+      // 多轮折叠(2026-11-19): 轮次>1 时, 非当前轮折叠成一行摘要(点头部展开/收起); 单轮不折叠
+      const collapsible = rounds.length > 1 && !cur;
+      const nItems = (r.items || []).reduce((a, x) => a + (x.qty || 1), 0);
       return (
         '<div style="border-left:2px solid ' +
         (cur ? 'var(--gold)' : 'rgba(201,169,110,0.25)') +
         ';padding-left:10px;margin-bottom:12px;opacity:' +
         (cur ? 1 : 0.6) +
-        ';"><div style="font-size:0.8rem;font-weight:600;color:' +
+        ';"><div' +
+        (collapsible ? ' class="round-collapse-head" role="button" tabindex="0" style="cursor:pointer;" title="' + (menuLang === 'en' ? 'Expand / collapse' : '展开 / 收起') + '"' : '') +
+        ' style="font-size:0.8rem;font-weight:600;color:' +
         (cur ? 'var(--gold)' : 'var(--text-light)') +
         ';padding-bottom:3px;">● ' +
         roundLabelLang(r.label || '第' + (r.round || o.i + 1) + '轮') +
         (cur ? (menuLang === 'en' ? ' ← current' : ' ← 当前轮') : ' · ' + (r.time || '')) +
+        (collapsible ? ' · ' + nItems + (menuLang === 'en' ? ' items · ¥' : ' 件 · ') + (parseFloat(r.total) || 0).toFixed(2) + (menuLang === 'en' ? '' : '元') + ' <span class="round-arrow" style="font-size:0.7rem;">▸</span>' : '') +
         '</div>' +
+        '<div class="round-items-wrap" style="display:' + (collapsible ? 'none' : 'block') + ';">' +
         (r.items || [])
           .map(
             (x) =>
@@ -297,10 +304,30 @@ function renderRoundsHTML(rounds, hasPending) {
               '</span></div>'
           )
           .join('') +
-        '</div>'
+        '</div></div>'
       );
     })
     .join('');
+  // 折叠交互委托(一次绑定): 点折叠头部展开/收起该轮明细
+  if (!window._roundCollapseBound) {
+    window._roundCollapseBound = true;
+    document.addEventListener('click', function (e) {
+      const head = e.target.closest('.round-collapse-head');
+      if (!head) {
+        return;
+      }
+      const wrap = head.parentElement.querySelector('.round-items-wrap');
+      if (!wrap) {
+        return;
+      }
+      const open = wrap.style.display !== 'none';
+      wrap.style.display = open ? 'none' : 'block';
+      const arrow = head.querySelector('.round-arrow');
+      if (arrow) {
+        arrow.textContent = open ? '▸' : '▾';
+      }
+    });
+  }
   // 赠菜区（本桌付费，赠给别桌）：分割线分开 + 可折叠
   if (gifts.length) {
     const merged = [];
