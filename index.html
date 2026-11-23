@@ -440,6 +440,11 @@
                             <span style="color:var(--gold);">◈</span>
                         </p>
                         <form id="table-builder-form">
+                            <!-- 席面补菜横幅(2026-11-23): 加菜面板「席面补菜」入口进入时显示; 避开已点可切换 -->
+                            <div id="supplement-banner" class="d-none mb-3" style="background:linear-gradient(135deg,rgba(201,169,110,0.18),rgba(201,169,110,0.06));border:1px solid rgba(201,169,110,0.5);border-radius:12px;padding:10px 16px;font-size:0.88rem;color:var(--text);">
+                                🥘 席面补菜：为 <strong id="supplement-table-no">-</strong> 号桌生成加菜方案（本桌已上桌的菜不重复推荐）
+                                <label style="margin-left:10px;white-space:nowrap;cursor:pointer;"><input type="checkbox" id="supplement-avoid" checked style="margin-right:4px;">避开已点的菜</label>
+                            </div>
                             <div class="row">
                                 <div class="col-6 col-md-3 mb-3">
                                     <label class="form-label" for="table-party-size" style="letter-spacing:1px;"><span class="tang-num">壹</span>用餐人数</label>
@@ -749,7 +754,9 @@
                             <span class="star" data-value="4">☆</span>
                             <span class="star" data-value="5">☆</span>
                         </div>
-                        <div style="color:var(--text-light);font-size:0.85rem;margin-bottom:20px;" id="star-hint">点击星星评分</div>
+                        <div style="color:var(--text-light);font-size:0.85rem;margin-bottom:12px;" id="star-hint">点击星星评分</div>
+                        <!-- 文字评价(2026-11-19): 可选, 随星级一起提交, 展示在菜品详情卡评价区 -->
+                        <input type="text" class="form-control" id="star-comment" maxlength="120" placeholder="写点感受…（可选，最多 120 字）" style="margin-bottom:14px;font-size:0.88rem;border-radius:10px;">
                         <button class="btn btn-primary py-2 px-5" id="star-submit-btn" disabled style="background-color:var(--primary-accent);border-color:var(--primary-accent);border-radius:50px;letter-spacing:2px;">提交评价</button>
                     </div>
                 </div>
@@ -1203,6 +1210,11 @@
                                 🍽️ 本桌加菜
                             </button>
                         </div>
+                        <div class="col-12">
+                            <button class="btn w-100 py-2" id="addon-do-feast" style="background:linear-gradient(135deg,var(--primary-accent),var(--primary));color:#fff;border:none;border-radius:12px;letter-spacing:1px;">
+                                🥘 席面补菜（AI 按已点生成加菜方案）
+                            </button>
+                        </div>
                         <div class="col-6">
                             <button class="btn w-100 py-2" id="addon-do-move" style="background:transparent;color:var(--text);border:1.5px solid rgba(201,169,110,0.5);border-radius:12px;letter-spacing:1px;">
                                 🔀 挪桌
@@ -1302,7 +1314,7 @@
     </div>
 
     <script src="node_modules/bootstrap/dist/js/bootstrap.bundle.min.js" defer></script>
-    <script src="script.js?v=20261117ml" defer></script>
+    <script src="script.js?v=20261123sa" defer></script>
     <script src="js/password-toggle.js?v=20260910" defer></script>
     <!-- 回到顶部按钮 -->
     <button id="back-to-top" onclick="scrollToTop()" title="回到顶部" aria-label="回到顶部">↑</button>

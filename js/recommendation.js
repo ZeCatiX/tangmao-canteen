@@ -869,6 +869,13 @@ function collectTableParams() {
   if (lt) {
     params.tableNumber = lt;
   }
+  // 席面补菜模式(2026-11-23): 加菜面板进入时带补菜标记; avoidOrdered 由「避开已点的菜」开关控制(默认避开)
+  const suppTable = ssGet('supplementTable');
+  if (suppTable) {
+    params.supplement = true;
+    const avoidEl = document.getElementById('supplement-avoid');
+    params.avoidOrdered = !(avoidEl && avoidEl.checked === false);
+  }
   const excl = collectTableExclusions();
   if (excl.length) {
     params.excludeIds = excl;

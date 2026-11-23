@@ -433,6 +433,12 @@ document.addEventListener('DOMContentLoaded', function () {
     if (!currentUser) {
       currentUser = 'guest';
     }
+    // 席面补菜是"加菜语境"专属入口——普通入口进来要复位, 避免残留补菜标记
+    ssRemove('supplementTable');
+    const sb = document.getElementById('supplement-banner');
+    if (sb) {
+      sb.classList.add('d-none');
+    }
     if (!ssGet('lockedTable')) {
       openTablePicker('table');
       return;
@@ -721,6 +727,7 @@ document.addEventListener('DOMContentLoaded', function () {
       'lockedTable',
       'lastOrderAI',
       'lastOrderStats',
+      'supplementTable',
       'tableNumber',
       'sideOrder',
       'orderBackup',
@@ -836,6 +843,25 @@ document.addEventListener('DOMContentLoaded', function () {
   click('end-add-more', () => openAddonPanel());
   // 本桌加菜 → 选菜方式（桌号已锁定）
   click('addon-do-add', () => showAddonView('pick'));
+  // 席面补菜(2026-11-23): 按本桌已点生成加菜方案——避开已点可切换; 进入补菜模式的席面生成页
+  click('addon-do-feast', () => {
+    const lt = ssGet('lockedTable') || ssGet('lastOrderTable');
+    if (!lt) {
+      showMessage('提示', '请先选择桌号');
+      return;
+    }
+    ssSet('supplementTable', lt);
+    closeAddonPanel();
+    showSection('table-builder-section');
+    const sb = document.getElementById('supplement-banner');
+    if (sb) {
+      document.getElementById('supplement-table-no').textContent = lt;
+      sb.classList.remove('d-none');
+    }
+    const cb = document.getElementById('supplement-avoid');
+    if (cb) cb.checked = true;
+    if (typeof prefillTableBuilder === 'function') prefillTableBuilder();
+  });
   // 挪桌（面板内输入，无 prompt）
   // 挪桌 → 复用选桌器（有进行中订单自动改单，无订单只改锁定）
   click('addon-do-move', () => {
