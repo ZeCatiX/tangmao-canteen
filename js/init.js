@@ -13,18 +13,49 @@ document.addEventListener('DOMContentLoaded', function () {
   if (typeof updateNavAuthState === 'function') {
     updateNavAuthState();
   }
-  // 店内公告横幅(2026-11-12): admin 发布 → 顾客首页展示(公开 API, 登录态无关)
+  // 店内公告横幅 v2(2026-11-23 丰富化): 多条公告带类型角标(🆕新品/🏷️优惠/📢提示);
+  // 服务端已过滤启用+未过期, 到期自动隐藏; 兼容 v1 单条响应(announcement.text)
   (function () {
     safeFetch('/api/announcement')
       .then((r) => r.json())
       .then((d) => {
         const banner = document.getElementById('announcement-banner');
         if (!banner || !d.success) return;
-        const a = d.announcement || {};
-        if (a.active && a.text) {
-          document.getElementById('announcement-text').textContent = a.text;
-          banner.style.display = 'block';
+        const TYPE_META = {
+          new: { emoji: '🆕', label: '新品上市', color: '#b8860b', bg: 'rgba(184,134,11,0.14)' },
+          promo: { emoji: '🏷️', label: '限时优惠', color: '#c0392b', bg: 'rgba(192,57,43,0.14)' },
+          notice: { emoji: '📢', label: '温馨提示', color: '#5a6a7a', bg: 'rgba(90,106,122,0.14)' },
+        };
+        let items = Array.isArray(d.items) ? d.items : null;
+        if (!items) {
+          // v1 兼容: 单条 → 视作 notice
+          const a = d.announcement || {};
+          items = a.active && a.text ? [{ text: a.text, type: 'notice' }] : [];
         }
+        if (!items.length) {
+          banner.style.display = 'none';
+          return;
+        }
+        banner.innerHTML = items
+          .map(function (it) {
+            const meta = TYPE_META[it.type] || TYPE_META.notice;
+            return (
+              '<div style="padding:8px 14px;border-radius:12px;background:' +
+              meta.bg +
+              ';border:1px solid rgba(201,169,110,0.45);margin-bottom:6px;font-size:0.9rem;color:var(--text);">' +
+              '<span style="font-weight:600;color:' +
+              meta.color +
+              ';margin-right:6px;">' +
+              meta.emoji +
+              ' ' +
+              meta.label +
+              '</span>' +
+              esc(it.text) +
+              '</div>'
+            );
+          })
+          .join('');
+        banner.style.display = 'block';
       })
       .catch(function () {});
   })();
