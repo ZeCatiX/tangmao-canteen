@@ -199,6 +199,76 @@ async function main() {
     ok('D5 移除有 toast 提示', rm.toast1.includes('已移除「回归甲」'), rm.toast1);
     ok('D6 最后一道不可移除(至少保留一道)', rm.left.length === 1 && rm.toast2.includes('至少保留一道菜'), rm.toast2);
 
+    // ══ ③b 席面「加一道」(用户需求: 既然能减一道, 也要能加一道) ══
+    // 当前方案 1 道/222元, 预算 2人×150=300 → 剩余 78
+    const addModal = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const box = document.getElementById('table-result-container');
+      const btn = box.querySelector('.table-adddish-btn');
+      if (!btn) return { opened: false };
+      btn.click();
+      await sleep(400);
+      return {
+        opened: document.getElementById('swap-modal').style.display === 'flex',
+        title: document.getElementById('swap-modal-title').textContent,
+        sub: document.getElementById('swap-modal-sub').textContent,
+        tabs: Array.from(document.querySelectorAll('#swap-modal-tabs .swap-pool-tab')).map((b) => b.textContent),
+      };
+    });
+    let addCandidates = 0;
+    try {
+      await page.waitForFunction(() => document.querySelectorAll('#swap-modal-list .swap-candidate-row').length > 0, {
+        timeout: 15000,
+      });
+      addCandidates = await page.evaluate(() => document.querySelectorAll('#swap-modal-list .swap-candidate-row').length);
+    } catch (e) {}
+    ok(
+      'D7 点「加一道菜」打开加菜弹窗(标题/剩余预算/无本位置标签)',
+      addModal.opened &&
+        addModal.title === '加一道' &&
+        addModal.sub.includes('预算还剩约') &&
+        !addModal.tabs.some((t) => t.includes('本位置')),
+      JSON.stringify(addModal)
+    );
+    ok('D8 候选列表加载(排除方案已有菜)', addCandidates > 0, '候选 ' + addCandidates);
+    const added = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const row = document.querySelector('#swap-modal-list .swap-candidate-row');
+      const btn = row ? row.querySelector('.swap-confirm-btn') : null;
+      if (!btn) return { clicked: false };
+      const inId = parseInt(row.dataset.id, 10);
+      const addLabel = btn.textContent.trim();
+      btn.click();
+      for (let i = 0; i < 40; i++) {
+        await sleep(250);
+        if (tableSets[0].dishes.some((d) => d.id === inId)) break;
+      }
+      const s = tableSets[0];
+      return {
+        clicked: true,
+        addLabel,
+        inId,
+        n: s.dishes.length,
+        hasNew: s.dishes.some((d) => d.id === inId),
+        total: s.totalPrice,
+        toast: (document.getElementById('app-toast') || {}).textContent || '',
+        modalClosed: document.getElementById('swap-modal').style.display === 'none',
+        head: document.querySelector('.table-set-card .card-header').innerText.replace(/\s+/g, ' '),
+      };
+    });
+    ok('D9 候选按钮文案为「加入」', added.addLabel === '加入', added.addLabel);
+    ok(
+      'D10 加入后方案 2 道/总价上调/弹窗关闭/toast',
+      added.clicked &&
+        added.n === 2 &&
+        added.hasNew &&
+        added.total > 222 &&
+        added.toast.includes('已加「') &&
+        added.modalClosed &&
+        /共 2 道/.test(added.head),
+      JSON.stringify(added)
+    );
+
     // ══ ⑤ 桌号选择器即时校验 ══
     const tp = await page.evaluate(async () => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
