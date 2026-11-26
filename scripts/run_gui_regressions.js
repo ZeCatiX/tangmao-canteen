@@ -20,6 +20,7 @@ const SUITES = [
   'tests/rt5_admin_deep.test.js',
   'tests/rt5_mobile_tableqr.test.js',
   'tests/rt6_cart_round_marker.test.js',
+  'tests/rt7_interaction_batch.test.js',
 ];
 const LOG_DIR = path.join(ROOT, 'tests', 'gui_regression_logs');
 
