@@ -835,23 +835,141 @@ function updateNavAuthState() {
   }
 }
 
-function showMessage(title, msg, callback, autoClose) {
+// 消息弹窗状态机(2026-11-26 规范化)。showMessage(title, msg, callback, autoClose, opts)
+//  - seq: 每条消息一个序号, 自动关闭计时器只关"自己那条"。旧实现的计时器不看当前显示的是哪条,
+//    前一条的计时器会把后弹出的消息提前关掉
+//  - confirmOnly(opts): 破坏性确认(如取消订单)只认「确定」。旧实现把回调挂在"弹窗隐藏"事件上,
+//    点 X / 点遮罩 / 按 Esc 都等于确认——误触即执行
+//  - prevFocus: 关闭后把焦点还给触发元素(message-modal 是 focus:false, Bootstrap 不会自动归还)
+const _msgState = {
+  seq: 0,
+  cb: null,
+  confirmOnly: false,
+  confirmed: false,
+  prevFocus: null,
+  bound: false,
+  awaitReshow: false,
+  reshowFn: null,
+  prevPending: null,
+  stale: [],
+};
+function _msgShouldFire(item) {
+  return !!item.cb && !(item.confirmOnly && !item.confirmed);
+}
+function _msgOnHidden(e) {
+  const st = _msgState;
+  // 迟到的 hidden: Bootstrap 的 hidden 要等遮罩淡出完才触发, 而 _isTransitioning 更早复位——这段尾部窗口里
+  // 新一轮 show() 已被接受。此时到达的 hidden 属于"上一轮关闭", 若照常处理会把正在显示的新消息状态清掉
+  // (实测: 新消息的回调因此丢失, 是否触发取决于调用是否恰好落在 ~150ms 窗口内, 表现为偶发)。
+  // 被覆盖消息的回调仍留在 stale 里, 等下一次真正的关闭再结清
+  const inst = bootstrap.Modal.getInstance(e.currentTarget);
+  if (inst && inst._isShown) {
+    return;
+  }
+  let item;
+  const extras = [];
+  let redisplay = false;
+  if (st.awaitReshow) {
+    // 这次 hidden 属于"上一条"(它淡出期间来了新消息, 新消息正排队等它关完): 先按上一条的状态结清它的回调,
+    // 否则"登录成功→确定后跳转"这类续接会被后一条消息挤掉
+    st.awaitReshow = false;
+    item = st.prevPending || { cb: null };
+    st.prevPending = null;
+    redisplay = true;
+  } else {
+    item = { cb: st.cb, confirmOnly: st.confirmOnly, confirmed: st.confirmed };
+    st.cb = null;
+    st.confirmOnly = false;
+    st.confirmed = false;
+    extras.push(...st.stale); // 被覆盖显示的消息的回调(见 showMessage)
+    st.stale = [];
+  }
+  if (!redisplay) {
+    // 焦点归还(马上要重显新消息时不还, 否则焦点又被拉走)
+    const prev = st.prevFocus;
+    st.prevFocus = null;
+    if (prev && prev !== document.body && document.contains(prev) && !prev.closest('[inert]')) {
+      try {
+        prev.focus({ preventScroll: true });
+      } catch (e) {}
+    }
+  }
+  extras.forEach(function (x) {
+    if (_msgShouldFire(x)) x.cb();
+  });
+  if (_msgShouldFire(item)) item.cb();
+}
+function _msgBindLifecycle(el) {
+  if (_msgState.bound) return;
+  _msgState.bound = true;
+  el.addEventListener('hidden.bs.modal', _msgOnHidden);
+  const cf = document.getElementById('modal-confirm-btn');
+  if (cf) {
+    cf.addEventListener('click', function () {
+      _msgState.confirmed = true;
+    });
+  }
+}
+function showMessage(title, msg, callback, autoClose, opts) {
   const mt = document.getElementById('modal-title'),
     mb = document.getElementById('modal-body');
   if (!mt || !mb) {
     console.warn('showMessage: 模态框元素未找到');
     return;
   }
-  mt.textContent = title;
-  mb.textContent = msg;
   const el = document.getElementById('message-modal');
   let m = bootstrap.Modal.getInstance(el);
   if (!m) {
     m = new bootstrap.Modal(el, { focus: false });
   }
-  el.inert = false;
-  el.removeAttribute('aria-hidden');
-  m.show();
+  _msgBindLifecycle(el);
+  // 上一条还在淡出时, Bootstrap 会忽略过渡期间的 show()——直接调用会让这条消息根本不显示(实测)。
+  // 这种情况等它完全关闭后再显示; 内容与状态照常就位。
+  // 判定必须用 _isShown: _isTransitioning 在"淡入"时也是 true(Backdrop 先淡入才加 .show),
+  // 只看它会把自己正在进行的淡入误判成"上一条在淡出", 排一个永远不会来的重显
+  const reshow = !m._isShown && !!m._isTransitioning;
+  // 记下触发元素用于关闭后归还焦点(被覆盖显示时保留最初那个)
+  if (!reshow && !el.classList.contains('show')) {
+    _msgState.prevFocus = document.activeElement;
+  }
+  // 必须在覆盖之前记下上一条的状态(曾经写成覆盖之后再读, 结果把新消息自己的回调排进了 stale → 关闭时触发两次)
+  const prev = { cb: _msgState.cb, confirmOnly: _msgState.confirmOnly, confirmed: _msgState.confirmed };
+  const seq = ++_msgState.seq;
+  _msgState.cb = typeof callback === 'function' ? callback : null;
+  _msgState.confirmOnly = !!(opts && opts.confirmOnly);
+  _msgState.confirmed = false;
+  mt.textContent = title;
+  mb.textContent = msg;
+  if (reshow) {
+    // 上一条正在关闭: 它的回调留到这次 hidden 结清(连续多条排队时只留最早那次的, 后来的会替换它)
+    if (!_msgState.awaitReshow) {
+      _msgState.prevPending = prev;
+    }
+    if (_msgState.reshowFn) {
+      el.removeEventListener('hidden.bs.modal', _msgState.reshowFn);
+    }
+    _msgState.awaitReshow = true;
+    _msgState.reshowFn = function msgReshow() {
+      el.removeEventListener('hidden.bs.modal', msgReshow);
+      _msgState.reshowFn = null;
+      el.inert = false;
+      el.removeAttribute('aria-hidden');
+      const mm = bootstrap.Modal.getInstance(el);
+      if (mm) {
+        mm.show();
+      }
+    };
+    el.addEventListener('hidden.bs.modal', _msgState.reshowFn);
+  } else {
+    // 上一条还显示着就被这条覆盖(没有关闭动作): 旧实现的回调挂在 hidden 事件上, 关闭时会一并触发——
+    // 保持这个契约, 被覆盖的回调排进 stale, 下一次关闭时补触发(否则"登录成功→跳转"这类续接会被后弹的消息吃掉)
+    if (prev.cb) {
+      _msgState.stale.push(prev);
+    }
+    el.inert = false;
+    el.removeAttribute('aria-hidden');
+    m.show();
+  }
   // 模态框打开后聚焦到确定按钮（焦点管理）
   el.addEventListener('shown.bs.modal', function focusMsgHandler() {
     el.removeEventListener('shown.bs.modal', focusMsgHandler);
@@ -862,22 +980,24 @@ function showMessage(title, msg, callback, autoClose) {
       }, 50);
     }
   });
-  // 保存回调，在模态框隐藏时调用
-  if (typeof callback === 'function') {
-    const handler = function () {
-      el.removeEventListener('hidden.bs.modal', handler);
-      callback();
-    };
-    el.addEventListener('hidden.bs.modal', handler);
-  }
-  // 自动关闭：信息提示在指定毫秒后自动隐藏，避免遮罩层长时间阻挡页面操作
-  if (typeof autoClose === 'number' && autoClose > 0) {
+  // 自动关闭规范(2026-11-26): 无回调的提示一律自动关闭, 按字数给足阅读时间, 不再永久遮挡页面;
+  // 带回调的续接/确认类保持手动关闭(回调要等用户看完再走)。显式传了 autoClose 则以它为准
+  const ms =
+    typeof autoClose === 'number' && autoClose > 0
+      ? autoClose
+      : typeof callback === 'function'
+        ? 0
+        : Math.min(8000, 3200 + Math.max(0, String(msg).length - 16) * 90);
+  if (ms > 0) {
     setTimeout(function () {
+      if (_msgState.seq !== seq) {
+        return; // 已被后一条消息替换: 不关别人的
+      }
       const modal = bootstrap.Modal.getInstance(el);
       if (modal) {
         modal.hide();
       }
-    }, autoClose);
+    }, ms);
   }
 }
 
@@ -900,6 +1020,90 @@ function showToast(text) {
     box.style.opacity = '0';
   }, 2200);
 }
+
+// 全站弹窗 Esc 规范(2026-11-26): 单一仲裁器——按一次 Esc 只关"最上层"的那一个弹窗。
+// 改前的问题: Bootstrap 原生 Esc 只在焦点位于弹窗内时生效, 且与自定义弹窗(换菜/配饮)的监听各管各的——
+// 详情卡叠在换菜弹窗上时, 一次 Esc 把两层一起关掉(实测)。现在统一在捕获阶段裁决并截断事件,
+// 原生监听与旧监听都不会再重复处理。Esc ≡ 点该弹窗的关闭按钮(走完全相同的关闭路径)。
+(function bindGlobalEsc() {
+  if (window._escArbiterBound) return;
+  window._escArbiterBound = true;
+  const CUSTOM = {
+    'swap-modal': function () {
+      closeSwapModal();
+    },
+    'drinks-modal': function () {
+      closeDrinksModal();
+    },
+  };
+  function topOverlay() {
+    const all = [];
+    document.querySelectorAll('.modal.show').forEach(function (el) {
+      all.push(el);
+    });
+    Object.keys(CUSTOM).forEach(function (id) {
+      const el = document.getElementById(id);
+      if (el && el.style.display === 'flex') {
+        all.push(el);
+      }
+    });
+    if (!all.length) {
+      return null;
+    }
+    let top = all[0];
+    all.forEach(function (el) {
+      const z = parseInt(getComputedStyle(el).zIndex, 10) || 0;
+      const zt = parseInt(getComputedStyle(top).zIndex, 10) || 0;
+      // z-index 高者在上; 相同则 DOM 靠后者在上
+      const after = (top.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+      if (z > zt || (z === zt && after)) {
+        top = el;
+      }
+    });
+    return top;
+  }
+  function dismiss(el) {
+    if (CUSTOM[el.id]) {
+      CUSTOM[el.id]();
+      return;
+    }
+    // Bootstrap 弹窗: 点它的关闭按钮, 与用户手动点 X 同路径
+    const btn = el.querySelector('.btn-close[data-bs-dismiss="modal"]');
+    if (btn) {
+      btn.click();
+    } else {
+      const inst = bootstrap.Modal.getInstance(el);
+      if (inst) {
+        inst.hide();
+      }
+    }
+    // fade 过渡偶发卡在 transitioning 态致 hide 被静默忽略(同 closeAddonPanel 的坑): 400ms 后仍在则解卡重试
+    setTimeout(function () {
+      if (!el.classList.contains('show')) {
+        return;
+      }
+      const inst = bootstrap.Modal.getInstance(el);
+      if (inst) {
+        inst._isTransitioning = false;
+        try {
+          inst.hide();
+        } catch (e) {}
+      }
+    }, 400);
+  }
+  document.addEventListener(
+    'keydown',
+    function (e) {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      const top = topOverlay();
+      if (!top) return; // 没有弹窗时不干预(不截断事件)
+      e.preventDefault();
+      e.stopPropagation();
+      dismiss(top);
+    },
+    true
+  );
+})();
 
 function showDataset() {
   sessionStorage.setItem('datasetScrollY', window.scrollY);
@@ -1356,7 +1560,7 @@ function submitPreference() {
 // ═══════════════ 评分反馈 ═══════════════
 function submitStarFeedback() {
   if (!starRatingDish || !starRatingValue) {
-    showMessage('评价失败', '请先选择评分');
+    showToast('请先选择评分');
     return;
   }
   const dish = starRatingDish;
@@ -1416,7 +1620,7 @@ function submitStarFeedback() {
 }
 function openStarFeedback(dish) {
   if (!dish) {
-    showMessage('提示', '推荐已刷新，请重新生成后再评分');
+    showToast('推荐已刷新，请重新生成后再评分');
     return;
   }
   starRatingDish = dish;
@@ -1679,7 +1883,7 @@ window.addMyOrderAgain = function (oid) {
   const orders = window._myOrdersCache || [];
   const o = orders.find((x) => x.id === oid);
   if (!o) {
-    showMessage('提示', '订单数据未加载，请重新打开个人中心');
+    showToast('订单数据未加载，请重新打开个人中心');
     return;
   }
   let added = 0;
@@ -1705,7 +1909,7 @@ window.addMyOrderAgain = function (oid) {
 window.exportMyOrdersCsv = function () {
   const orders = window._myOrdersCache || [];
   if (!orders.length) {
-    showMessage('提示', '暂无订单可导出');
+    showToast('暂无订单可导出');
     return;
   }
   const ST = { pending: '待处理', confirmed: '已确认', preparing: '制作中', completed: '已完成', cancelled: '已取消' };
@@ -1741,7 +1945,11 @@ function cancellableCancelBtn(o) {
 }
 window.cancelMyOrder = function (oid, tableNumber) {
   const token = localStorage.getItem('userToken');
-  showMessage('取消订单', '确定取消 #' + oid + ' 的订单吗？(下单 60 秒内可自助取消)', function () {
+  // confirmOnly(2026-11-26): 破坏性确认只认「确定」——点 X / 点遮罩 / 按 Esc 仅关闭弹窗, 不会取消订单
+  showMessage(
+    '取消订单',
+    '确定取消 #' + oid + ' 的订单吗？(下单 60 秒内可自助取消)',
+    function () {
     safeFetch('/api/order/' + oid + '/self-cancel', {
       method: 'POST',
       headers: Object.assign({ 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}),
@@ -1756,7 +1964,10 @@ window.cancelMyOrder = function (oid, tableNumber) {
         }
       })
       .catch(() => showMessage('网络错误', '请稍后重试'));
-  });
+    },
+    undefined,
+    { confirmOnly: true }
+  );
 };
 function loadMyOrders() {
   const el = document.getElementById('my-orders-list');
@@ -1829,7 +2040,7 @@ function loadMyOrders() {
 }
 function showProfile() {
   if (!currentUser || currentUser === 'guest') {
-    showMessage('提示', '请先登录');
+    showToast('请先登录');
     return;
   }
   const user = getUserData(currentUser);
@@ -2058,7 +2269,7 @@ function showProfile() {
 function cancelFavorite() {
   const u = getUserData(currentUser);
   if (!u?.favorites?.length) {
-    showMessage('提示', '收藏列表为空');
+    showToast('收藏列表为空');
     return;
   }
   // 二次点击确认（沙箱 iframe 中原生 confirm 不可用）
@@ -2085,13 +2296,13 @@ function cancelFavorite() {
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ username: currentUser, favorites: [] }),
   }).catch(() => {});
-  showMessage('成功', '已取消所有收藏');
+  showToast('已取消所有收藏');
   setTimeout(showProfile, 1000);
 }
 function cancelBlacklist() {
   const u = getUserData(currentUser);
   if (!u?.blacklist?.length) {
-    showMessage('提示', '列表为空');
+    showToast('列表为空');
     return;
   }
   const btn = document.getElementById('cancel-blacklist-btn');
@@ -2117,12 +2328,12 @@ function cancelBlacklist() {
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ username: currentUser, blacklist: [] }),
   }).catch(() => {});
-  showMessage('成功', '已清空黑名单');
+  showToast('已清空黑名单');
   setTimeout(showProfile, 1000);
 }
 function addToFavorites(dishId) {
   if (!currentUser || currentUser === 'guest') {
-    showMessage('提示', '请先登录');
+    showToast('请先登录');
     return;
   }
   const user = getUserData(currentUser);
@@ -2159,7 +2370,7 @@ function addToFavorites(dishId) {
 }
 function addToBlacklist(dishId) {
   if (!currentUser || currentUser === 'guest') {
-    showMessage('提示', '请先登录');
+    showToast('请先登录');
     return;
   }
   const user = getUserData(currentUser);

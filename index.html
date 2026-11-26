@@ -18,7 +18,7 @@
     <link href="node_modules/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="preload" as="image" href="/assets/illustrations/hero-tangcat-v12.webp?v=20260928n">
     <link rel="stylesheet" href="node_modules/bootstrap-icons/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="styles.css?v=20261019b">
+    <link rel="stylesheet" href="styles.css?v=20261126a">
     <script>
       (function(){
         try {
@@ -136,6 +136,8 @@
                             <option value="other">🔔 其他服务</option>
                         </select>
                         <button class="btn btn-sm" id="service-call-btn" style="background:var(--primary-accent);color:#fff;border:none;border-radius:14px;padding:4px 16px;font-size:0.8rem;letter-spacing:1px;font-weight:600;">🔔 呼叫服务员</button>
+                        <!-- 补充说明(2026-11-26): 选"其他服务"时出现, 让服务员知道具体要做什么(选填, 30 字内) -->
+                        <input type="text" id="service-call-note" class="form-control form-control-sm" maxlength="30" placeholder="想需要什么？如：加个小凳子（选填）" aria-label="呼叫补充说明" style="display:none;margin:8px auto 0;max-width:320px;border-radius:14px;font-size:0.82rem;">
                     </div>
                 </div>
 
@@ -1314,7 +1316,7 @@
     </div>
 
     <script src="node_modules/bootstrap/dist/js/bootstrap.bundle.min.js" defer></script>
-    <script src="script.js?v=20261123sa" defer></script>
+    <script src="script.js?v=202611267l" defer></script>
     <script src="js/password-toggle.js?v=20260910" defer></script>
     <!-- 回到顶部按钮 -->
     <button id="back-to-top" onclick="scrollToTop()" title="回到顶部" aria-label="回到顶部">↑</button>

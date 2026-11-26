@@ -38,26 +38,68 @@ document.addEventListener('click', function (e) {
 });
 
 // ═══════════════ 购物车功能 ═══════════════
-// 订单状态徽章(2026-11-12): 进行中订单提示条上的进度可视化——此前状态仅内部用于催菜/清横幅, 顾客看不到进度
+// 订单进度条(2026-11-26 升级, 前身是 2026-11-12 的单枚状态徽章): 进行中订单提示条上的三节点进度——
+// 已下单 → 制作中 → 已出餐。状态映射: pending=已下单; confirmed/preparing=制作中; completed=已出餐。
+// 厨房看板是"待处理 → 完成"两态(二次确认), 所以多数情况下顾客看到的是 1 直接到 3, 中间节点显示为已通过。
+// 已取消不画进度条, 只给灰标。状态来自既有 60s 轮询(status-check 限流 30/分钟按 IP 计, 店内共享出口, 不宜加快)。
 window.renderOrderStatusBadge = function (status) {
   const el = document.getElementById('banner-order-status');
   if (!el) return;
-  const MAP = {
-    pending: ['⏳ 待处理', '#f39c12'],
-    confirmed: ['✅ 已确认', '#2980b9'],
-    preparing: ['🍳 制作中', '#e67e22'],
-    completed: ['✅ 已出餐 · 即将上桌', '#27ae60'],
-    cancelled: ['已取消', '#95a5a6'],
-  };
-  const m = MAP[status];
-  if (!m) {
+  window._orderStatusLast = status; // 语言切换时由 renderCartLangAware 据此重绘
+  const en = menuLang === 'en';
+  const STEPS = en ? ['Ordered', 'Cooking', 'Served'] : ['已下单', '制作中', '已出餐'];
+  el.className = '';
+  el.style.background = '';
+  el.style.borderRadius = '0';
+  el.style.padding = '0';
+  if (!status || status === 'gone') {
     el.style.display = 'none';
     el.textContent = '';
+    el.removeAttribute('aria-label');
     return;
   }
-  el.textContent = m[0];
-  el.style.background = m[1];
+  if (status === 'cancelled') {
+    el.innerHTML =
+      '<span style="font-size:0.78rem;padding:3px 12px;border-radius:12px;color:#fff;background:#95a5a6;font-weight:600;">' +
+      (en ? 'Cancelled' : '已取消') +
+      '</span>';
+    el.style.display = '';
+    el.setAttribute('aria-label', en ? 'Order cancelled' : '订单已取消');
+    return;
+  }
+  const step = status === 'completed' ? 3 : status === 'preparing' || status === 'confirmed' ? 2 : 1;
+  let html = '<span style="display:inline-flex;align-items:center;gap:5px;font-size:0.74rem;white-space:nowrap;vertical-align:middle;">';
+  STEPS.forEach(function (label, i) {
+    const n = i + 1;
+    const done = n < step,
+      cur = n === step;
+    const color = cur ? 'var(--primary-accent)' : done ? '#27ae60' : 'var(--text-light)';
+    const dot = done ? '✓' : cur ? '●' : '○';
+    html +=
+      '<span style="display:inline-flex;align-items:center;gap:3px;color:' +
+      color +
+      ';font-weight:' +
+      (cur ? 700 : 400) +
+      (done || cur ? '' : ';opacity:0.65') +
+      ';"><span style="font-size:0.7rem;">' +
+      dot +
+      '</span>' +
+      label +
+      '</span>';
+    if (n < 3) {
+      html +=
+        '<span style="display:inline-block;width:16px;height:2px;border-radius:1px;background:' +
+        (n < step ? 'var(--gold)' : 'rgba(201,169,110,0.3)') +
+        ';"></span>';
+    }
+  });
+  html += '</span>';
+  el.innerHTML = html;
   el.style.display = '';
+  el.setAttribute(
+    'aria-label',
+    (en ? 'Order progress: ' : '订单进度：') + STEPS[step - 1] + (en ? ' (step ' : '（第 ') + step + (en ? ' of 3)' : '/3 步）')
+  );
 };
 // 订单状态轮询(2026-11-12): 横幅可见时每 60s 刷一次状态徽章(status-check 限流 30/分, 占用极低);
 // 完成时一次性弹窗告知出餐上桌(堂食上菜语义); 无单/横幅隐藏时跳过
@@ -91,6 +133,10 @@ window.startOrderStatusPoll(); // 页面加载即启动轮询(横幅可见时才
 // showCart 与 applyUiLang(切语言)都会调用;2026-10-16 修复 EN 模式残留中文(A4 同类)
 window.renderCartLangAware = function () {
   const en = menuLang === 'en';
+  // 订单进度条随语言重绘(2026-11-26): 上次轮询到的状态缓存在 _orderStatusLast, 否则切语言后仍是旧语言文案
+  if (window._orderStatusLast && window.renderOrderStatusBadge) {
+    window.renderOrderStatusBadge(window._orderStatusLast);
+  }
   const ltB = ssGet('lockedTable') || '',
     loB = ssGet('lastOrderId') || '',
     lotB = ssGet('lastOrderTable') || '';
@@ -484,6 +530,14 @@ function openTablePicker(intent) {
       hint.style.color = '';
     }
   }
+  // 即时校验(2026-11-26): 记下"基础提示"(含上面的挪单警示)供输入合法时恢复; 打开时输入框为空 → 「确认」灰置
+  if (hint) {
+    hint.dataset.baseHtml = hint.innerHTML;
+    hint.dataset.baseColor = hint.style.color || '';
+  }
+  if (typeof window.syncTableConfirmState === 'function') {
+    window.syncTableConfirmState();
+  }
   const m = document.getElementById('table-picker-modal');
   if (m) {
     m.inert = false;
@@ -578,7 +632,7 @@ async function applyTableChoice(t) {
 function showTableBill() {
   const t = ssGet('tableToken') || '';
   if (!t) {
-    showMessage('提示', '请扫描餐桌上的二维码');
+    showToast('请扫描餐桌上的二维码');
     return;
   }
   const box = document.getElementById('table-bill-body');
@@ -726,7 +780,7 @@ function showGiftReceipt(table) {
   const box = document.getElementById('gift-receipt-body');
   const title = document.getElementById('gift-receipt-title');
   if (!data || !box) {
-    showMessage('提示', '未找到该桌的小票记录');
+    showToast('未找到该桌的小票记录');
     return;
   }
   if (title) {
@@ -932,7 +986,7 @@ function rebuildEndView() {
     }
   })();
   if (!rounds.length) {
-    showMessage('提示', '当前没有进行中的订单');
+    showToast('当前没有进行中的订单');
     return;
   }
   const allItems = [];
@@ -1038,7 +1092,7 @@ async function checkoutCart() {
   const cart = getCart(),
     bEl = document.getElementById('cart-checkout-btn');
   if (!cart.length) {
-    showMessage('提示', '购物车是空的');
+    showToast('购物车是空的');
     return;
   }
   // 备注兜底：以结算时刻输入框的实际值为准——备注平时靠 change(失焦)事件保存，
