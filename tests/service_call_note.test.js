@@ -37,6 +37,10 @@ async function clearOpen() {
   );
   return r.rowCount;
 }
+// 本文件专用桌号的记录整体清掉——别把测试造数留在管理端「今日已处理」里
+async function purgeRows() {
+  await pool.query('DELETE FROM service_calls WHERE table_number = $1', [TABLE]);
+}
 async function latestRow() {
   const r = await pool.query(
     'SELECT id, call_type, status, note FROM service_calls WHERE table_number = $1 ORDER BY id DESC LIMIT 1',
@@ -52,11 +56,11 @@ before(async () => {
   });
   adminToken = login.body.token || '';
   assert.ok(adminToken, '管理员登录应成功(检查 .env ADMIN_PASS)');
-  await clearOpen();
+  await purgeRows();
 });
 
 after(async () => {
-  await clearOpen();
+  await purgeRows();
   await pool.end();
 });
 
