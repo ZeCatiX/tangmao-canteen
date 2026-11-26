@@ -241,10 +241,8 @@ async function main() {
       body: JSON.stringify({ username: process.env.ADMIN_USER || 'admin', password: process.env.ADMIN_PASS }),
     }).then((r) => r.json());
     const token = login.token || '';
-    await pool.query(
-      "UPDATE service_calls SET status='handled', handled_at=NOW() WHERE table_number=$1 AND status='open'",
-      [NOTE_TABLE]
-    );
+    // 测试专用桌号先清场, 结束后整表清掉(不在管理端「今日已处理」留垃圾)
+    await pool.query('DELETE FROM service_calls WHERE table_number=$1', [NOTE_TABLE]);
     const post = await fetch(BASE + '/api/service-call', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -314,10 +312,7 @@ async function main() {
     ok('管理端无 JS 错误', adminErrs.length === 0, adminErrs.join(' | ').slice(0, 300));
     await adminPage.close();
 
-    await pool.query(
-      "UPDATE service_calls SET status='handled', handled_at=NOW() WHERE table_number=$1 AND status='open'",
-      [NOTE_TABLE]
-    );
+    await pool.query('DELETE FROM service_calls WHERE table_number=$1', [NOTE_TABLE]);
   } finally {
     await pool.end().catch(() => {});
     await browser.close();
