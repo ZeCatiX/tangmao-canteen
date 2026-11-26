@@ -98,6 +98,35 @@ test('inId 越池拒绝: 凉菜 id 换入招牌位 → 404', async () => {
   assert.match(d.error, /不可换入/);
 });
 
+test('加菜模式(list 无 outId, outPrice=0): 剩余预算作为档内上限(2026-11-26 席面加一道)', async () => {
+  const r = await fetch(BASE + '/api/recommend/table/swap', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      partySize: 4,
+      budgetPerPerson: 89,
+      spiciness: '无',
+      pool: 'signature',
+      style: 'home',
+      planTotal: 322,
+      outPrice: 0,
+      list: true,
+      excludeIds: [2072], // 方案里已有望塔酥 → 不能重复加
+    }),
+  });
+  const d = await r.json();
+  assert.equal(d.success, true, '加菜候选应成功: ' + JSON.stringify(d).slice(0, 120));
+  // 预算 356 - 方案 322 = 剩余 34 → maxSwapIn=34, 候选按 价格≤34 标档内
+  assert.equal(d.maxSwapIn, 34, '加菜档内上限应等于剩余预算');
+  const ids = d.candidates.map((c) => c.id);
+  assert.ok(!ids.includes(2072), '方案已有菜不应出现在加菜候选');
+  assert.ok(ids.includes(2070), '未在方案里的招牌菜应可选');
+  for (const c of d.candidates) {
+    assert.equal(c.inBudget, (Number(c.price) || 0) <= 34.001, '档内标记应按剩余预算判定: ' + c.id);
+  }
+  assert.ok(d.candidates.every((c) => c.inBudget === false), '本池暂无 ≤34 元的招牌菜, 全部应标超档');
+});
+
 test('自动模式(无 inId 无 list): 回归不变, 返回单道最高分', async () => {
   const r = await fetch(BASE + '/api/recommend/table/swap', {
     method: 'POST',

@@ -495,6 +495,12 @@ document.addEventListener('DOMContentLoaded', function () {
       removeTableDish(parseInt(tRemove.dataset.set), parseInt(tRemove.dataset.id));
       return;
     }
+    // 席面「加一道」(2026-11-26): 复用换菜弹窗的候选列表, 选中并入本套方案
+    const tAddDish = e.target.closest('.table-adddish-btn');
+    if (tAddDish) {
+      openSwapModal(parseInt(tAddDish.dataset.set), null, 'hot', 'add');
+      return;
+    }
     // 席面菜品数量步进器：− 不低于最小起售量，＋ 自由加，总价/人均实时重算
     const qMinus = e.target.closest('.table-qty-minus');
     if (qMinus) {

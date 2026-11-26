@@ -1203,6 +1203,12 @@ function renderTableSets() {
           rows +
           autoRows +
           drinkRows +
+          // 加一道菜(2026-11-26 用户需求: 能减就能加): 复用换菜候选弹窗(候选按剩余预算标注"超档位"), 选中即并入本套方案
+          '<button class="btn btn-sm table-adddish-btn" data-set="' +
+          si +
+          '" style="width:100%;margin-top:8px;background:transparent;border:1px dashed rgba(201,169,110,0.55);color:var(--gold);border-radius:10px;padding:7px 0;font-size:0.82rem;letter-spacing:2px;font-weight:600;">＋ ' +
+          L('加一道菜', 'Add a dish') +
+          '</button>' +
           '</div>' +
           '</div>'
         );
@@ -1285,9 +1291,60 @@ async function swapTableDish(si, dishId, pool, btn, inId) {
     }
   }
 }
+// 席面「加一道」(2026-11-26 用户需求: 既然能减一道, 也要能加一道)。
+// 复用换菜候选接口: 不传 outId(没有换出菜), outPrice=0 → 服务端 maxSwapIn=剩余预算, 候选按"超档位"标注;
+// 选中后并入本套方案(不换出任何菜), 总价/人均/预算角标实时重算, 与移除/换菜同一条重算链路。
+async function addTableDishFromCandidate(si, inId, pool) {
+  const s = tableSets[si];
+  if (!s) return;
+  const excl = s.dishes
+    .map(function (d) {
+      return d.id;
+    })
+    .concat(
+      collectTableExclusions().filter(function (id) {
+        return tableSwappedOut.indexOf(id) < 0;
+      })
+    );
+  const params = Object.assign({}, lastTableParams || collectTableParams(), {
+    pool: pool,
+    excludeIds: excl,
+    inId: inId,
+    style: s.key,
+    planTotal: s.totalPrice,
+    outPrice: 0,
+  });
+  const ps = (lastTableParams && lastTableParams.partySize) || 1;
+  try {
+    const r = await safeFetch('/api/recommend/table/swap', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify(params),
+    });
+    const d = await r.json();
+    if (d.success && d.dish) {
+      d.dish._qty = tableDefaultQtyOf(d.dish);
+      s.dishes.push(d.dish);
+      recalcTableSetTotals(s);
+      s.overBudget = lastTableParams ? s.totalPrice > lastTableParams.budgetPerPerson * ps : s.overBudget;
+      renderTableSets();
+      showToast(
+        L(
+          '已加「' + dishNameOf(d.dish) + '」，席面共 ' + s.dishes.length + ' 道',
+          'Added "' + (d.dish.name_en || d.dish.name) + '" — ' + s.dishes.length + ' dishes now'
+        )
+      );
+    } else {
+      showMessage(L('加菜失败', 'Add failed'), esc(d.error || L('请稍后再试', 'Please retry')));
+    }
+  } catch (e) {
+    showMessage(L('网络错误', 'Network error'), L('请稍后再试', 'Please retry'));
+  }
+}
 // 换菜弹窗(2026-11-18): 单击盲换 → 弹窗列同位置候选, 顾客自选; 曾换出的菜可再选回
 // 2026-11-18 跨池标签(用户需求: 同位置都不满意时换别的类): 顶部池标签 本位置/热菜/凉菜/小吃 可切换,
 // 换入他池菜后该行归新池, 行上"换"按钮后续自动按新池出候选
+// 2026-11-26 加一道(mode='add'): 同一弹窗/同一候选接口复用——无换出菜、候选按剩余预算标"超档位", 确认按钮=加入
 const SWAP_POOL_TABS = [
   ['signature', '招牌'],
   ['hot', '热菜'],
@@ -1295,12 +1352,15 @@ const SWAP_POOL_TABS = [
   ['staple', '小吃'],
 ];
 const swapScrollByPool = {}; // 各池候选列表的滚动位置记忆(切标签往返不丢)
-function openSwapModal(si, dishId, pool) {
+function openSwapModal(si, dishId, pool, mode) {
   const s = tableSets[si];
   if (!s) return;
-  const outDish = s.dishes.find(function (x) {
-    return x.id === dishId;
-  });
+  const isAdd = mode === 'add';
+  const outDish = isAdd
+    ? null
+    : s.dishes.find(function (x) {
+        return x.id === dishId;
+      });
   const swapped = tableSwappedOut.slice();
   // 候选列表的排除集不含换出历史——曾换出的菜要在列表里出现(标记后可选回)
   const excl = s.dishes
@@ -1314,14 +1374,23 @@ function openSwapModal(si, dishId, pool) {
     );
   const baseParams = Object.assign({}, lastTableParams || collectTableParams(), {
     excludeIds: excl,
-    outId: dishId,
     style: s.key,
     planTotal: s.totalPrice,
-    outPrice: outDish ? outDish.price || 0 : 0,
+    outPrice: isAdd ? 0 : outDish ? outDish.price || 0 : 0,
     swappedOutIds: swapped,
   });
+  if (!isAdd) {
+    baseParams.outId = dishId;
+  }
   let curPool = pool;
-  openSwapModalRender(outDish);
+  // 加菜语境的剩余预算(候选"超档位"角标 = 价格 > 剩余预算)
+  const ps = (lastTableParams && lastTableParams.partySize) || 1;
+  const remainBudget = lastTableParams ? Math.round((lastTableParams.budgetPerPerson * ps - s.totalPrice) * 100) / 100 : null;
+  openSwapModalRender(outDish, {
+    add: isAdd,
+    styleName: { home: '家常版', banquet: '宴请版', checkin: '打卡版' }[s.key] || s.style || '',
+    remainBudget: remainBudget,
+  });
   const listBox = document.getElementById('swap-modal-list');
   const tabsBox = document.getElementById('swap-modal-tabs');
   function renderTabs() {
@@ -1337,7 +1406,7 @@ function openSwapModal(si, dishId, pool) {
         ';border:1px solid ' +
         (active ? 'var(--primary-accent)' : 'rgba(201,169,110,0.5)') +
         ';border-radius:16px;padding:2px 14px;font-size:0.76rem;cursor:pointer;white-space:nowrap;">' +
-        (t[0] === pool ? t[1] + '·本位置' : t[1]) +
+        (t[0] === pool && !isAdd ? t[1] + '·本位置' : t[1]) +
         '</button>'
       );
     }).join('');
@@ -1456,9 +1525,9 @@ function openSwapModal(si, dishId, pool) {
           L('详情', 'Info') +
           '</button>' +
           '<button class="btn btn-sm swap-confirm-btn" title="' +
-          L('换入这道', 'Swap in this dish') +
+          (isAdd ? L('加入这道', 'Add this dish') : L('换入这道', 'Swap in this dish')) +
           '" style="width:52px;height:24px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(135deg,var(--primary-accent),var(--primary-dark));color:#fff;border:none;border-radius:14px;padding:0;font-size:0.72rem;font-weight:600;white-space:nowrap;">' +
-          L('换入', 'Swap in') +
+          (isAdd ? L('加入', 'Add') : L('换入', 'Swap in')) +
           '</button>' +
           '</div>' +
           '</div>' +
@@ -1522,13 +1591,18 @@ function openSwapModal(si, dishId, pool) {
             if (typeof showDishDetail === 'function') showDishDetail(parseInt(el.dataset.dish, 10), true);
           });
         });
-        // 换入: 仅"换入"按钮触发; pool=当前标签池——跨池换入后该行归新池, 后续换菜自动按新池出候选
+        // 换入/加入: 仅右侧按钮触发; pool=当前标签池——跨池换入后该行归新池, 后续换菜自动按新池出候选
         listBox.querySelectorAll('.swap-confirm-btn').forEach(function (btnEl) {
           btnEl.addEventListener('click', function () {
             const row = btnEl.closest('.swap-candidate-row');
             const inId = parseInt(row.dataset.id, 10);
+            const siNow = parseInt(row.dataset.set, 10);
             closeSwapModal();
-            swapTableDish(parseInt(row.dataset.set), dishId, curPool, null, inId);
+            if (isAdd) {
+              addTableDishFromCandidate(siNow, inId, curPool);
+            } else {
+              swapTableDish(siNow, dishId, curPool, null, inId);
+            }
           });
         });
       })
@@ -1542,7 +1616,9 @@ function openSwapModal(si, dishId, pool) {
   renderTabs();
   load();
 }
-function openSwapModalRender(outDish) {
+function openSwapModalRender(outDish, ctx) {
+  ctx = ctx || {};
+  const isAdd = !!ctx.add;
   let modal = document.getElementById('swap-modal');
   if (!modal) {
     modal = document.createElement('div');
@@ -1554,14 +1630,8 @@ function openSwapModalRender(outDish) {
     modal.innerHTML =
       '<div id="swap-modal-box" style="background:var(--cream,#fdf6f0);border:1.5px solid var(--gold,#c9a96e);border-radius:14px;width:min(560px,92vw);max-height:82vh;display:flex;flex-direction:column;box-shadow:0 12px 40px rgba(0,0,0,0.4);">' +
       '<div style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px 10px;border-bottom:1px solid rgba(201,169,110,0.35);gap:10px;">' +
-      '<div><div style="font-family:\'Noto Serif SC\',serif;font-weight:600;font-size:1.02rem;color:var(--primary);">' +
-      L('换一道', 'Swap a dish') +
-      '</div>' +
-      '<div style="font-size:0.78rem;color:var(--text-light);">' +
-      L('把', 'Replace') +
-      ' <strong id="swap-modal-dish"></strong> ' +
-      L('换成另一道菜 · 不满意本位置可切下方分类标签跨类选', 'with another dish · switch the category tabs to browse other pools') +
-      '</div></div>' +
+      '<div><div id="swap-modal-title" style="font-family:\'Noto Serif SC\',serif;font-weight:600;font-size:1.02rem;color:var(--primary);"></div>' +
+      '<div id="swap-modal-sub" style="font-size:0.78rem;color:var(--text-light);"></div></div>' +
       '<button id="swap-modal-close" aria-label="关闭" style="background:transparent;border:1px solid rgba(201,169,110,0.5);border-radius:50%;width:30px;height:30px;color:var(--text);font-size:1rem;cursor:pointer;flex:0 0 auto;">×</button>' +
       '</div>' +
       '<div id="swap-modal-tabs" style="display:flex;gap:6px;padding:10px 14px 0;flex-wrap:wrap;"></div>' +
@@ -1573,9 +1643,32 @@ function openSwapModalRender(outDish) {
     });
     document.getElementById('swap-modal-close').addEventListener('click', closeSwapModal);
   }
-  document.getElementById('swap-modal-dish').textContent = outDish
-    ? (typeof dishNameOf === 'function' ? dishNameOf(outDish) : outDish.name) || ''
-    : '';
+  // 标题/副标题每次打开都按当前语境与语言重设(弹窗 DOM 只建一次, 不能把文案冻在首次打开的语种上)
+  document.getElementById('swap-modal-title').textContent = isAdd ? L('加一道', 'Add a dish') : L('换一道', 'Swap a dish');
+  const sub = document.getElementById('swap-modal-sub');
+  if (isAdd) {
+    const remain = ctx.remainBudget;
+    const remainTxt =
+      typeof remain === 'number'
+        ? remain > 0
+          ? L('预算还剩约 ' + formatPrice(remain), 'budget left ~ ¥' + remain)
+          : L('已超出预算，加菜会再超一些', 'over budget already')
+        : '';
+    sub.innerHTML =
+      L('给「', 'Add one dish to "') +
+      esc(ctx.styleName || '') +
+      L('」再加一道菜', '"') +
+      (remainTxt ? ' · ' + esc(remainTxt) : '') +
+      ' · ' +
+      L('可切下方分类标签浏览', 'switch the category tabs to browse');
+  } else {
+    sub.innerHTML =
+      L('把', 'Replace') +
+      ' <strong id="swap-modal-dish"></strong> ' +
+      L('换成另一道菜 · 不满意本位置可切下方分类标签跨类选', 'with another dish · switch the category tabs to browse other pools');
+    const nm = outDish ? (typeof dishNameOf === 'function' ? dishNameOf(outDish) : outDish.name) || '' : '';
+    document.getElementById('swap-modal-dish').textContent = nm;
+  }
   modal.style.display = 'flex';
   focusCustomModal(modal, 'swap-modal-close');
 }
