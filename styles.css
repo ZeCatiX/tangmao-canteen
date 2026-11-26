@@ -1186,3 +1186,10 @@ html.dark-mode .table-total { color: var(--gold-light); }
     min-width: 220px;
   }
 }
+
+/* 席面「不要这道」按钮: 平时淡灰不抢眼, 悬停/键盘聚焦时转强调色提示"移除" (2026-11-26) */
+.table-remove-btn:hover,
+.table-remove-btn:focus-visible {
+  color: var(--primary-accent) !important;
+  background: rgba(192, 57, 43, 0.1) !important;
+}

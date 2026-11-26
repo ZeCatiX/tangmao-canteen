@@ -489,6 +489,12 @@ document.addEventListener('DOMContentLoaded', function () {
       }
       return;
     }
+    // 席面「不要这道」(2026-11-26): 从方案移除, 可在其他菜的「换」里选回
+    const tRemove = e.target.closest('.table-remove-btn');
+    if (tRemove) {
+      removeTableDish(parseInt(tRemove.dataset.set), parseInt(tRemove.dataset.id));
+      return;
+    }
     // 席面菜品数量步进器：− 不低于最小起售量，＋ 自由加，总价/人均实时重算
     const qMinus = e.target.closest('.table-qty-minus');
     if (qMinus) {
@@ -646,23 +652,36 @@ document.addEventListener('DOMContentLoaded', function () {
   click('profile-logout-btn', logout);
   // 服务呼叫(2026-11-12): 锁桌后显示呼叫行; 点击通知服务员(60s 冷却由服务端+前端 disabled 双保险)
   const svcBtn = document.getElementById('service-call-btn');
+  const svcType = document.getElementById('service-call-type');
+  const svcNote = document.getElementById('service-call-note');
+  // 补充说明(2026-11-26): 仅"其他服务"显示输入框, 让服务员知道具体要做什么(选填)
+  if (svcType && svcNote) {
+    const syncNoteVis = function () {
+      svcNote.style.display = svcType.value === 'other' ? 'block' : 'none';
+    };
+    svcType.addEventListener('change', syncNoteVis);
+    syncNoteVis();
+  }
   if (svcBtn) {
     svcBtn.addEventListener('click', function () {
       if (svcBtn.disabled) return;
       const lt = sessionStorage.getItem('lockedTable');
-      if (!lt) { showMessage('提示', '请先选择桌号'); return; }
-      const type = document.getElementById('service-call-type');
+      if (!lt) { showToast('请先选择桌号'); return; }
+      const callType = svcType ? svcType.value : 'other';
+      const note = callType === 'other' && svcNote ? svcNote.value.trim().slice(0, 30) : '';
       svcBtn.disabled = true;
       safeFetch('/api/service-call', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tableNumber: lt, callType: type ? type.value : 'other' }),
+        body: JSON.stringify({ tableNumber: lt, callType: callType, note: note }),
       })
         .then((r) => r.json())
         .then((d) => {
           if (d.success) {
-            svcBtn.textContent = d.duplicate ? '✓ 已通知，稍候' : '✓ 已通知服务员';
-            showMessage('已通知', d.message || '服务员会尽快到 ' + lt + ' 号桌', null, 3000);
+            svcBtn.textContent = d.duplicate ? '✓ 已通知，稍候' : '✓ 已通知服务员' + (note ? '：' + note : '');
+            if (svcNote) svcNote.value = '';
+            // 按钮文案已反馈结果, 再弹模态是重复打断 → 改 toast
+            showToast(d.duplicate ? '该桌已呼叫过，服务员稍后到' : '已通知服务员，会尽快到 ' + lt + ' 号桌');
           } else {
             svcBtn.disabled = false;
             showMessage('呼叫失败', d.error || '请稍后重试');
@@ -692,7 +711,13 @@ document.addEventListener('DOMContentLoaded', function () {
       .then((d) => {
         if (!d.success) return;
         if (d.status === 'handled') {
-          btn.textContent = '✓ 服务员已处理';
+          // 服务员已处理 → 恢复可呼叫(2026-11-26 修复: 此前按钮禁用后永不恢复, 先叫"加水"的桌
+          // 之后想叫"结账"在本页面点不动, 只能刷新页面)。文案保留"已处理"作为回显, 同时提示可再次呼叫
+          btn.disabled = false;
+          btn.textContent = '✓ 服务员已处理 · 可再次呼叫';
+        } else if (d.status === 'none') {
+          btn.disabled = false;
+          btn.textContent = '🔔 呼叫服务员';
         } else if (d.status === 'open') {
           if (!/已通知|已处理/.test(btn.textContent)) {
             btn.textContent = '⏳ 服务员已收到';
@@ -847,7 +872,7 @@ document.addEventListener('DOMContentLoaded', function () {
   click('addon-do-feast', () => {
     const lt = ssGet('lockedTable') || ssGet('lastOrderTable');
     if (!lt) {
-      showMessage('提示', '请先选择桌号');
+      showToast('请先选择桌号');
       return;
     }
     ssSet('supplementTable', lt);
@@ -874,12 +899,12 @@ document.addEventListener('DOMContentLoaded', function () {
     const inp = document.getElementById('addon-other-input');
     const to = normTableNo(inp ? inp.value : '');
     if (!to) {
-      showMessage('提示', '桌号格式不对（请输入 1-2 位数字）');
+      showToast('桌号格式不对（请输入 1-2 位数字）');
       return;
     }
     const cur = ssGet('lockedTable') || ssGet('lastOrderTable') || '';
     if (to === cur) {
-      showMessage('提示', '这就是当前桌号——本桌加菜请选「本桌加菜」');
+      showToast('这就是当前桌号——本桌加菜请选「本桌加菜」');
       return;
     }
     // 备份本桌订单状态（给别桌=临时离开，该桌订单提交后自动恢复本桌）
@@ -983,7 +1008,7 @@ document.addEventListener('DOMContentLoaded', function () {
           renderMenuTable();
         }
       } else {
-        showMessage('提示', '菜品数据未加载');
+        showToast('菜品数据未加载');
       }
       if (target.closest('#recommendation-result')) {
         refreshRecipeCartBtn(id);
@@ -1257,11 +1282,34 @@ document.addEventListener('DOMContentLoaded', function () {
       ptb.addEventListener('click', () => openTablePicker());
     }
   })();
+  // 桌号即时校验(2026-11-26): 输入过程中就判定——空/非法时「确认」灰置不可点, 非法输入即时红色提示;
+  // 改前要点了确认才知道格式不对。合法时恢复打开选择器时的基础提示(含"有进行中订单"挪单警示, 由 openTablePicker 记录)
+  (function () {
+    const ti = document.getElementById('table-input');
+    const btn = document.getElementById('table-input-confirm');
+    if (!ti || !btn) return;
+    window.syncTableConfirmState = function () {
+      const ok = !!normTableNo(ti.value);
+      btn.disabled = !ok;
+      btn.style.opacity = ok ? '1' : '0.45';
+      const h = document.getElementById('table-picker-hint');
+      if (!h || h.dataset.baseHtml === undefined) return;
+      if (ok || !ti.value.trim()) {
+        h.innerHTML = h.dataset.baseHtml;
+        h.style.color = h.dataset.baseColor || '';
+      } else {
+        h.textContent = '不符合桌号格式（请输入 1-2 位数字，如 1 或 01）';
+        h.style.color = '#e74c3c';
+      }
+    };
+    ti.addEventListener('input', window.syncTableConfirmState);
+    window.syncTableConfirmState();
+  })();
   updateTableStatusCard();
   click('view-cached-btn', () => {
     // 游客不支持查看上次推荐
     if (!currentUser || currentUser === 'guest') {
-      showMessage('提示', '登录后才能查看上次推荐');
+      showToast('登录后才能查看上次推荐');
       return;
     }
     try {
@@ -1277,7 +1325,7 @@ document.addEventListener('DOMContentLoaded', function () {
           return;
         }
       }
-      showMessage('提示', '没有找到上次的推荐记录');
+      showToast('没有找到上次的推荐记录');
     } catch (e) {
       showMessage('提示', '读取推荐记录失败');
     }

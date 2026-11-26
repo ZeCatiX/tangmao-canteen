@@ -1057,6 +1057,12 @@ function renderTableSets() {
               '" data-id="' +
               d.id +
               '" title="单点加购" style="background:transparent;border:1px solid rgba(201,169,110,0.5);color:var(--text);border-radius:14px;padding:2px 10px;font-size:0.78rem;white-space:nowrap;"><i class="bi bi-plus-lg"></i> 加</button>' +
+              // 不要这道(2026-11-26): 从方案移除, 可在其他菜的「换」里选回(悬停变红见 styles.css .table-remove-btn)
+              '<button class="btn btn-sm table-remove-btn" data-set="' +
+              si +
+              '" data-id="' +
+              d.id +
+              '" title="不要这道" aria-label="不要这道" style="background:transparent;border:none;color:var(--text-light);border-radius:50%;width:26px;height:26px;padding:0;font-size:0.85rem;line-height:1;flex:0 0 auto;">✕</button>' +
               '</div>' +
               '</div>'
             );
@@ -1566,31 +1572,41 @@ function openSwapModalRender(outDish) {
       if (e.target === modal) closeSwapModal();
     });
     document.getElementById('swap-modal-close').addEventListener('click', closeSwapModal);
-    bindModalEsc();
   }
   document.getElementById('swap-modal-dish').textContent = outDish
     ? (typeof dishNameOf === 'function' ? dishNameOf(outDish) : outDish.name) || ''
     : '';
   modal.style.display = 'flex';
+  focusCustomModal(modal, 'swap-modal-close');
 }
 function closeSwapModal() {
   const modal = document.getElementById('swap-modal');
-  if (modal) modal.style.display = 'none';
+  if (!modal) return;
+  modal.style.display = 'none';
+  restoreCustomModalFocus(modal);
 }
-// 弹窗 Esc 关闭(2026-11-19): 换菜/饮品两弹窗共用一个全局监听, Esc 依次关最上层的
-function bindModalEsc() {
-  if (window._modalEscBound) return;
-  window._modalEscBound = true;
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'Escape') return;
-    const sm = document.getElementById('swap-modal');
-    const dm = document.getElementById('drinks-modal');
-    if (sm && sm.style.display === 'flex') {
-      closeSwapModal();
-      return;
-    }
-    if (dm && dm.style.display === 'flex') closeDrinksModal();
-  });
+// 自定义弹窗焦点规范(2026-11-26): 打开时把焦点移入弹窗(键盘/读屏用户落在关闭钮上), 关闭时还给触发元素。
+// Esc 关闭统一由 core.js 的全局仲裁器处理——旧的 bindModalEsc 是 document 级监听, 会与详情卡的原生 Esc
+// 叠加(详情卡叠在换菜弹窗上时, 一次 Esc 把两层一起关掉, 实测), 已移除。
+function focusCustomModal(modal, closeBtnId) {
+  if (!modal) return;
+  modal._prevFocus = document.activeElement;
+  const xb = document.getElementById(closeBtnId);
+  if (xb) {
+    try {
+      xb.focus({ preventScroll: true });
+    } catch (e) {}
+  }
+}
+function restoreCustomModalFocus(modal) {
+  if (!modal) return;
+  const prev = modal._prevFocus;
+  modal._prevFocus = null;
+  if (prev && prev !== document.body && document.contains(prev) && !prev.closest('[inert]')) {
+    try {
+      prev.focus({ preventScroll: true });
+    } catch (e) {}
+  }
 }
 // ═══ 席面配饮弹窗(2026-11-19): 去选饮品从跳转菜单页改为弹窗直选(用户反馈跳转体验差) ═══
 // 候选=全部在售饮品, 数据源 window.dishData 本地零请求; 按子系列 tags(特调/花酒/茶饮/一醉千年/葡萄酒/液体面包/缤纷)分段;
@@ -1640,10 +1656,10 @@ function openDrinksModal(si) {
       if (e.target === modal) closeDrinksModal();
     });
     document.getElementById('drinks-modal-close').addEventListener('click', closeDrinksModal);
-    bindModalEsc();
   }
   document.getElementById('drinks-modal-set').textContent = '「' + s.style + '」';
   modal.style.display = 'flex';
+  focusCustomModal(modal, 'drinks-modal-close');
   const listBox = document.getElementById('drinks-modal-list');
   const tileOf = function (d) {
     const url = d.image_url || '';
@@ -1785,7 +1801,10 @@ function openDrinksModal(si) {
 }
 function closeDrinksModal() {
   const modal = document.getElementById('drinks-modal');
-  if (modal) modal.style.display = 'none';
+  if (modal) {
+    modal.style.display = 'none';
+    restoreCustomModalFocus(modal);
+  }
   // 复位配饮模式: 之后在菜单页手动加购饮品不再挂到席面(保持既有行为)
   tableDrinksMode = null;
 }
@@ -1964,6 +1983,36 @@ function changeTableDishQty(si, id, delta) {
   d._qty = nv;
   recalcTableSetTotals(s);
   renderTableSets();
+}
+// 席面「不要这道」(2026-11-26): 从方案里移除一道菜, 总价/道数实时下调。
+// 移除的菜进入"曾换出"名单 → 出现在其他菜的「换」候选里(带"曾换出·可选回"标记), 可随时选回, 所以不做二次确认。
+// 至少保留一道: 空方案没有意义, 想换整套用「重新配置」。
+function removeTableDish(si, dishId) {
+  const s = tableSets[si];
+  if (!s) {
+    return;
+  }
+  const idx = s.dishes.findIndex(function (x) {
+    return x.id === dishId;
+  });
+  if (idx < 0) {
+    return;
+  }
+  if (s.dishes.length <= 1) {
+    showToast(L('席面至少保留一道菜；想换整套请用「重新配置」', 'Keep at least one dish — use Reconfigure for a new set'));
+    return;
+  }
+  const old = s.dishes[idx];
+  const nm = dishNameOf(old);
+  if (tableSwappedOut.indexOf(old.id) < 0) {
+    tableSwappedOut.push(old.id);
+  }
+  s.dishes.splice(idx, 1);
+  recalcTableSetTotals(s);
+  const ps = (lastTableParams && lastTableParams.partySize) || 1;
+  s.overBudget = lastTableParams ? s.totalPrice > lastTableParams.budgetPerPerson * ps : s.overBudget;
+  renderTableSets();
+  showToast(L('已移除「' + nm + '」，可在其他菜的「换」里选回', 'Removed "' + nm + '" — get it back via Swap'));
 }
 // 席面已选饮品步进：−/＋ 改购物车实时数量（减到 0 整项取消，与购物车语义一致）
 function changeTableDrinkQty(id, delta) {

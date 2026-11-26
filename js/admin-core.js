@@ -224,11 +224,16 @@ function loadServiceCalls() {
         return c.handled_at && c.handled_at.slice(0, 10) === today;
       });
       const TYPE = { water: '🍵 加水', tableware: '🥢 加餐具', bill: '💳 结账', other: '🔔 其他服务' };
+      // 补充说明(2026-11-26): "其他服务"可带一句短说明, 金色加粗显示——服务员才知道具体要做什么
+      const noteOf = function (c) {
+        return c.note ? ' · <span style="color:var(--gold);font-weight:600;">' + esc(c.note) + '</span>' : '';
+      };
       // 折叠的「今日已处理」区块: 无记录时不渲染
       let handledHtml = '';
       if (handledToday.length) {
         handledHtml =
-          '<div style="margin-top:8px;"><div class="handled-calls-head" role="button" tabindex="0" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.75rem;color:var(--text-light);">' +
+          // id 供 bindHandledToggle 定位(2026-11-26 修复: 此前选择器 #handled-calls-sec 无对应元素, 点击不展开)
+          '<div id="handled-calls-sec" style="margin-top:8px;"><div class="handled-calls-head" role="button" tabindex="0" style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:0.75rem;color:var(--text-light);">' +
           '<span class="handled-arrow">▸</span> 今日已处理 · ' +
           handledToday.length +
           ' 条<span style="flex:1;border-top:1px dashed rgba(201,169,110,0.3);"></span></div>' +
@@ -238,7 +243,7 @@ function loadServiceCalls() {
               const t = (c.handled_at || c.created_at) ? new Date(c.handled_at || c.created_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
               return (
                 '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:3px 8px;font-size:0.78rem;color:var(--text-light);">' +
-                '<span>📍 ' + esc(c.table_number) + ' 号桌 · ' + (TYPE[c.call_type] || esc(c.call_type)) + ' · ' + t + ' 已处理</span>' +
+                '<span>📍 ' + esc(c.table_number) + ' 号桌 · ' + (TYPE[c.call_type] || esc(c.call_type)) + ' · ' + t + ' 已处理' + noteOf(c) + '</span>' +
                 '</div>'
               );
             })
@@ -256,7 +261,7 @@ function loadServiceCalls() {
           const t = c.created_at ? new Date(c.created_at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
           return (
             '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 8px;background:rgba(255,255,255,0.06);border-radius:8px;">' +
-            '<span style="font-size:0.85rem;">📍 ' + esc(c.table_number) + ' 号桌 · ' + (TYPE[c.call_type] || esc(c.call_type)) + ' · ' + t + '</span>' +
+            '<span style="font-size:0.85rem;">📍 ' + esc(c.table_number) + ' 号桌 · ' + (TYPE[c.call_type] || esc(c.call_type)) + ' · ' + t + noteOf(c) + '</span>' +
             '<button class="btn btn-sm" onclick="handleServiceCall(' + c.id + ')" style="background:#27ae60;color:#fff;border:none;border-radius:14px;padding:2px 14px;font-size:0.78rem;">✓ 已处理</button>' +
             '</div>'
           );
@@ -272,13 +277,21 @@ function loadServiceCalls() {
 function bindHandledToggle() {
   const head = document.querySelector('#handled-calls-sec .handled-calls-head');
   if (!head) return;
-  head.onclick = function () {
+  const toggle = function () {
     const wrap = document.querySelector('#handled-calls-sec .handled-calls-items');
     if (!wrap) return;
     const open = wrap.style.display !== 'none';
     wrap.style.display = open ? 'none' : 'block';
     const arrow = head.querySelector('.handled-arrow');
     if (arrow) arrow.textContent = open ? '▸' : '▾';
+  };
+  head.onclick = toggle;
+  // role=button + tabindex=0 应响应键盘(2026-11-26 补齐: 此前只有点击)
+  head.onkeydown = function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
+    }
   };
 }
 window.handleServiceCall = function (id) {

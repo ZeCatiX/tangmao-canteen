@@ -576,6 +576,8 @@ function register(app, deps) {
       if (!/^[0-9]{1,2}$/.test(tableNumber) && tableNumber !== '打包') {
         return res.status(400).json({ success: false, error: '桌号格式不正确' });
       }
+      // 补充说明(2026-11-26): "其他服务"可附一句短说明(如"要个小凳子"), 让服务员知道要做什么; 可选, ≤60 字
+      const note = typeof (req.body || {}).note === 'string' ? req.body.note.trim().slice(0, 60) : '';
       const dup = await pool.query(
         "SELECT id FROM service_calls WHERE table_number = $1 AND status = 'open' AND created_at > NOW() - INTERVAL '60 seconds' LIMIT 1",
         [tableNumber]
@@ -584,8 +586,8 @@ function register(app, deps) {
         return res.json({ success: true, duplicate: true, message: '该桌呼叫已通知服务员，请稍候' });
       }
       const r = await pool.query(
-        "INSERT INTO service_calls (table_number, call_type) VALUES ($1, $2) RETURNING id, created_at",
-        [tableNumber, callType]
+        'INSERT INTO service_calls (table_number, call_type, note) VALUES ($1, $2, $3) RETURNING id, created_at',
+        [tableNumber, callType, note || null]
       );
       res.json({ success: true, id: r.rows[0].id, message: '已通知服务员' });
     } catch (e) {
@@ -603,7 +605,7 @@ function register(app, deps) {
         return res.status(400).json({ success: false, error: '桌号格式不正确' });
       }
       const r = await pool.query(
-        "SELECT status, call_type, created_at, handled_at FROM service_calls WHERE table_number = $1 AND created_at > NOW() - INTERVAL '2 hours' ORDER BY created_at DESC LIMIT 1",
+        "SELECT status, call_type, note, created_at, handled_at FROM service_calls WHERE table_number = $1 AND created_at > NOW() - INTERVAL '2 hours' ORDER BY created_at DESC LIMIT 1",
         [tableNumber]
       );
       if (!r.rows.length) {
@@ -614,6 +616,7 @@ function register(app, deps) {
         success: true,
         status: row.status,
         call_type: row.call_type,
+        note: row.note || null,
         created_at: row.created_at,
         handled_at: row.handled_at,
       });
