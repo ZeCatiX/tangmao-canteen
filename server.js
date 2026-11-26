@@ -1258,6 +1258,8 @@ db
   .then(() => logger.info('席面采纳埋点表就绪'));
 
 // 服务呼叫表(2026-11-12): 顾客一键呼叫服务员(加水/加餐具/结账/其他) → admin 仪表盘横幅提示+标记已处理
+// 2026-11-26 理顺: 此前本建表块重复写了两遍(拆分遗留), 合并为一块; 并把列迁移固化进来——
+// note=呼叫补充说明("其他服务"如"要个小凳子")。建表与加列同批执行, 换库/上线自动就绪。
 db
   .query(
     `CREATE TABLE IF NOT EXISTS service_calls (
@@ -1266,28 +1268,22 @@ db
        call_type VARCHAR(20) NOT NULL DEFAULT 'other',
        status VARCHAR(10) NOT NULL DEFAULT 'open',
        created_at TIMESTAMP DEFAULT NOW(),
-       handled_at TIMESTAMP NULL
+       handled_at TIMESTAMP NULL,
+       note VARCHAR(60) NULL
      );
-     CREATE INDEX IF NOT EXISTS idx_service_calls_status ON service_calls(status, created_at)`
+     CREATE INDEX IF NOT EXISTS idx_service_calls_status ON service_calls(status, created_at);
+     ALTER TABLE service_calls ADD COLUMN IF NOT EXISTS note VARCHAR(60)`
   )
   .then(() => logger.info('服务呼叫表就绪'))
-  .catch((e) => logger.error('席面埋点表迁移失败: ' + e.message));
+  .catch((e) => logger.warn('service_calls 建表/迁移失败: ' + e.message));
 
-// 服务呼叫表(2026-11-12): 顾客一键呼叫服务员(加水/加餐具/结账/其他) → admin 仪表盘横幅提示+标记已处理
+// 菜品文字评价列(feedback.comment, 2026-11-19 上线): 当时仅在本机手工加列, 未进任何建表流程——
+// 换库/上线会缺列致评价提交 500。在此幂等固化。单独一条执行: 全新库尚未建 feedback 表时只告警,
+// 不影响上一条建表(同批多语句里一条失败会整批回滚)。
 db
-  .query(
-    `CREATE TABLE IF NOT EXISTS service_calls (
-       id SERIAL PRIMARY KEY,
-       table_number VARCHAR(10) NOT NULL,
-       call_type VARCHAR(20) NOT NULL DEFAULT 'other',
-       status VARCHAR(10) NOT NULL DEFAULT 'open',
-       created_at TIMESTAMP DEFAULT NOW(),
-       handled_at TIMESTAMP NULL
-     );
-     CREATE INDEX IF NOT EXISTS idx_service_calls_status ON service_calls(status, created_at)`
-  )
-  .then(() => logger.info('服务呼叫表就绪'))
-  .catch((e) => logger.warn('service_calls 建表失败(首次): ' + e.message));
+  .query('ALTER TABLE feedback ADD COLUMN IF NOT EXISTS comment VARCHAR(120)')
+  .then(() => logger.info('feedback.comment 列就绪'))
+  .catch((e) => logger.warn('feedback.comment 迁移跳过(feedback 表可能尚未创建): ' + e.message));
 
 // 可选 HTTPS（配置 SSL 证书路径后自动启用）
 const SSL_KEY = process.env.SSL_KEY || '';

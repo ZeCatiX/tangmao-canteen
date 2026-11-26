@@ -755,7 +755,7 @@ function register(app, deps) {
     try {
       const status = ['open', 'handled'].includes(req.query.status) ? req.query.status : 'open';
       const r = await db.query(
-        'SELECT id, table_number, call_type, status, created_at, handled_at FROM service_calls WHERE status = $1 ORDER BY created_at DESC LIMIT 50',
+        'SELECT id, table_number, call_type, status, note, created_at, handled_at FROM service_calls WHERE status = $1 ORDER BY created_at DESC LIMIT 50',
         [status]
       );
       res.json({ success: true, calls: r.rows });
