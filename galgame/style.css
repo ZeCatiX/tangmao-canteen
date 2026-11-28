@@ -286,7 +286,7 @@ button { font-family: var(--font-cn); cursor: pointer; }
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: clamp(22px, 6vh, 44px);
 }
-#title-logo { display: flex; align-items: center; gap: 18px; padding: 18px 26px; background: radial-gradient(ellipse at center, rgba(8,4,6,.55) 0%, rgba(8,4,6,.28) 62%, transparent 100%); border-radius: 18px; }
+#title-logo { display: flex; align-items: center; gap: 18px; padding: 16px 26px; background: radial-gradient(ellipse at center, rgba(8,4,6,.38) 0%, rgba(8,4,6,.16) 62%, transparent 100%); border-radius: 18px; }
 .tl-seal {
   width: clamp(64px, 13vmin, 92px); height: clamp(64px, 13vmin, 92px);
   background: var(--tang-red); border: 2px solid var(--tang-gold-bright);
@@ -308,13 +308,17 @@ button { font-family: var(--font-cn); cursor: pointer; }
 #title-menu { display: flex; flex-direction: column; gap: 13px; animation: menuIn 1.2s ease both .5s; }
 @keyframes menuIn { from { opacity: 0; transform: translateY(16px); } }
 #title-menu button {
-  width: min(64vw, 300px);
-  background: linear-gradient(180deg, rgba(30,15,18,.85), rgba(18,8,11,.85));
-  color: var(--paper); border: 1px solid rgba(217,178,106,.7); border-radius: 8px;
-  font-size: clamp(16px, 3vmin, 19px); letter-spacing: 6px; padding: 12px 0;
-  transition: all .2s; backdrop-filter: blur(3px);
+  width: min(52vw, 264px);
+  background: rgba(12,6,9,.58);
+  color: var(--paper); border: 1px solid rgba(217,178,106,.38); border-radius: 6px;
+  font-size: clamp(15px, 2.8vmin, 18px); letter-spacing: 5px; text-indent: 5px; padding: 10px 0;
+  transition: all .22s; backdrop-filter: blur(4px);
 }
-#title-menu button:hover:not(:disabled) { background: linear-gradient(180deg, var(--tang-red), var(--tang-red-deep)); color: var(--tang-gold-bright); transform: translateX(4px); }
+#title-menu button:hover:not(:disabled) {
+  background: linear-gradient(180deg, rgba(140,31,40,.92), rgba(96,18,26,.92));
+  color: var(--tang-gold-bright); border-color: var(--tang-gold-bright);
+  transform: translateX(4px); box-shadow: 0 4px 22px rgba(140,31,40,.45);
+}
 #title-menu button:disabled { opacity: .55; cursor: default; }
 #title-foot {
   position: absolute; bottom: max(16px, env(safe-area-inset-bottom)); left: 0; right: 0;
