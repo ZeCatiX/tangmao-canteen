@@ -49,7 +49,7 @@
       $("#sprites").appendChild(el);
     }
     if (who === "catgirl") el.innerHTML = ART.catGirl(expr || "normal");
-    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251026d" alt="唐猫（白猫）" draggable="false">';
+    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251026e" alt="唐猫（白猫）" draggable="false">';
     el.style.width = "clamp(220px, 60vmin, 400px)";
     requestAnimationFrame(() => { el.className = "sprite pos-" + (pos || "center") + " breathe"; });
   }
@@ -491,8 +491,8 @@
   };
   function galGrid(items) {
     return '<div class="gal-grid">' + items.map(g =>
-      '<figure class="gal-item" data-src="' + g.src + '?v=251026d" data-cap="' + g.cap + '">' +
-      '<img src="' + g.src + '?v=251026d" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
+      '<figure class="gal-item" data-src="' + g.src + '?v=251026e" data-cap="' + g.cap + '">' +
+      '<img src="' + g.src + '?v=251026e" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
     ).join("") + '</div>';
   }
   function showGallery() {
@@ -542,7 +542,7 @@
     refreshTitle();
   }
   function refreshTitle() {
-    $("#t-continue").disabled = !loadSave();
+    $("#t-continue").style.display = loadSave() ? "" : "none";
     const got = getEndings().length;
     $("#t-endings").textContent = "结局收集 " + got + "/" + Object.keys(STORY.ENDINGS).length;
   }
@@ -602,7 +602,7 @@
 
   /* ---------- 启动 ---------- */
   function boot() {
-    window.__GALGAME_VER = "251026d";
+    window.__GALGAME_VER = "251026e";
     $("#title-bg").innerHTML = ART.titleBg();
     bind();
     refreshTitle();
