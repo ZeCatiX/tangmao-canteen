@@ -21,6 +21,11 @@
     .admin-login-box { background: #fff; }
     :root { --primary: #b83a2a; --primary-dark: #8b1a1a; --primary-light: #cf5240; --primary-accent: #b83a2a; --gold: #c9a96e; --gold-light: #e8d5b0; --gold-dark: #a8884e; --green: #2d8a6e; --cream: #faf6f0; --cream-dark: #f0e8d8; --brown: #1a0f0a; --brown-light: #4a3028; --text: #2c1810; --text-light: #756558; --radius: 12px; --radius-lg: 18px; --ease: cubic-bezier(0.4, 0, 0.2, 1); }
     html, body { height: 100%; margin: 0; overflow-x: hidden; font-family: 'Noto Sans SC', -apple-system, sans-serif; background: var(--cream); color: var(--brown); }
+    /* 弹窗滚动条统一口径(2026-11-28, 与 styles.css 同款): 滚动条常驻 + 无条件清零 Bootstrap 塞给
+       body 的 padding 补偿——开/关弹窗与叠窗时不再有 17px 级水平跳动, 也杜绝叠窗簿记把补偿值
+       残留成"永久窄一条"或 body 滚动锁死(styles.css 有详细机制注释) */
+    html { overflow-y: scroll; }
+    body { padding-right: 0 !important; }
     .app-wrap { min-height: 100vh; }
     .sidebar { position: fixed; top: 0; left: 0; width: 220px; height: 100vh; background: linear-gradient(180deg, #1a0f0a 0%, #2c1810 100%); display: flex; flex-direction: column; z-index: 100; }
     .sidebar-brand { padding: 1.5rem 1.2rem 1rem; border-bottom: 1px solid rgba(201,169,110,0.1); text-align: center; }
