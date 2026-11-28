@@ -29,8 +29,8 @@
 
 ## 共有前置（无论选哪个方案都要做）
 
-1. 数据清场：`scripts/cleanup_production_data.js` purge 流程（测试单/测试菜/席面埋点）
-2. 数据库备份：每日 pg_dump + 保留策略（待补脚本）
+1. 数据清场：`scripts/cleanup_production_data.js` purge 流程（测试单/测试菜/席面埋点；2026-11-28 演练验证：将清 5831 测试账号/317 单/393 反馈）
+2. 数据库备份：✅ `scripts/backup_db.js` 已就绪（pg_dump 自定义格式 + uploads 同步 + 30 天保留 + 日志，已实测 782KB）
 3. 压测：模拟全店高峰点单（脚本待补）
 4. pm2 开机自启 + 数据库守护
 
