@@ -134,7 +134,7 @@ function profileHtml(spice) {
 function promoHtml() {
   return (
     '<div style="display:flex;gap:12px;align-items:center;margin:2px 0 10px">' +
-    '<img src="images/chara_smile.webp?v=251027b" alt="唐猫" style="width:74px;height:74px;object-fit:cover;object-position:top;border-radius:50%;border:2px solid rgba(217,178,106,.5);flex:none">' +
+    '<img src="images/chara_smile.webp?v=251027c" alt="唐猫" style="width:74px;height:74px;object-fit:cover;object-position:top;border-radius:50%;border:2px solid rgba(217,178,106,.5);flex:none">' +
     '<div style="flex:1;background:rgba(217,178,106,.10);border:1px solid rgba(217,178,106,.35);border-radius:12px;padding:10px 12px;line-height:1.7">「客人要走了吗……走之前，本喵再啰嗦几句。这家店你逛了一晚上，但有几件事，得本喵亲口说才算数。」</div>' +
     '</div>' +
     '<h3>🏮 这家店</h3>' +
@@ -226,6 +226,7 @@ const SCRIPT = [
   { t: "say", who: "me", text: "「等等，先确认一件事——你头上的耳朵，是真的吗？」" },
   { t: "say", who: "唐猫", expr: "shy", text: "「诶？要、要摸摸看吗……才、才不是道具呢！」" },
   { t: "say", who: "narr", text: "猫耳抖了抖，铃铛叮的一声。行吧，是真的。" },
+  { t: "cg", src: "images/cg_shy.jpg", caption: "被戳穿的那一刻。猫耳不是道具——本喵才没有害羞！" },
   { t: "say", who: "唐猫", expr: "smug", text: "「好玩吧？店里的吉祥物设定～客人们都当本喵是穿了玩偶服的店员——这样，刚刚好。」" },
   { t: "say", who: "me", text: "（刚刚好？……她的意思是，大家心照不宣，谁也不点破。）" },
   { t: "say", who: "me", text: "（今晚，大概会遇到很了不起的事情。）" },
@@ -271,6 +272,7 @@ const SCRIPT = [
   { t: "jump", id: "ch1_quiz" },
 
   { t: "label", id: "ch1_quiz" },
+  { t: "cg", src: "images/cg_tea.jpg", caption: "等菜的空当，先上一盏迎客茶。热气腾起来，话匣子就打开了。" },
   { t: "say", who: "唐猫", expr: "smug", text: "「菜下锅要等一会儿。趁这个空——本喵考考你，看看你刚才有没有认真听课！」" },
   { t: "quiz", id: "round1" },
   { t: "say", who: "唐猫", expr: "normal", text: "「好了好了，考完了。接下来是正事——陕西的辣，是『香辣』，不是川渝的麻辣。」" },
@@ -779,6 +781,7 @@ const SCRIPT = [
   { t: "say", who: "唐猫", expr: "shy", text: "「……对，就是你想的那样。白天是猫，打盹、晒太阳、装作普通猫。晚上呢，就变成人，端盘子、上茶、背菜单。」" },
   { t: "say", who: "narr", text: "你忽然想起昨天窗台上那只打盹的白猫，和它爪边那只一模一样的红绳铃铛。" },
   { t: "say", who: "唐猫", expr: "smile", text: "「那是小唐啦，本喵的……嗯，同乡。店里的猫，都系一样的铃铛。」" },
+  { t: "cg", src: "images/cg_cat2.jpg", caption: "小唐抬头看她，她低头看小唐。两个系铃铛的，谁也不说话。" },
   { t: "say", who: "唐猫", expr: "soft", text: "「掌柜定的规矩——系上铃铛，客人就知道，它是这院子的人。」" },
   { t: "say", who: "me", text: "（都是这院子的人……啊，原来是这样。）" },
   { t: "say", who: "唐猫", expr: "sad", text: "「第一次端盘子的时候，本喵打翻了一整碗酸梅汤，吓得三天不敢变人……客人倒没生气，还笑着说『这猫成精了』。」" },

@@ -49,7 +49,7 @@
       $("#sprites").appendChild(el);
     }
     if (who === "catgirl") el.innerHTML = ART.catGirl(expr || "normal");
-    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027b" alt="唐猫（白猫）" draggable="false">';
+    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027c" alt="唐猫（白猫）" draggable="false">';
     el.style.width = "clamp(220px, 60vmin, 400px)";
     requestAnimationFrame(() => { el.className = "sprite pos-" + (pos || "center") + " breathe"; });
   }
@@ -457,6 +457,9 @@
       { src: "images/cg_rain.jpg", cap: "雨夜 · 檐下的她" },
       { src: "images/cg_bell.jpg", cap: "铃铛 · 系上手腕" },
       { src: "images/cg_fire.jpg", cap: "烟花 · 告别之夜" },
+      { src: "images/cg_tea.jpg", cap: "初见 · 一盏迎客茶" },
+      { src: "images/cg_shy.jpg", cap: "害羞 · 猫耳不是道具" },
+      { src: "images/cg_cat2.jpg", cap: "小唐 · 同乡的白猫" },
     ],
     chara: [
       { src: "images/cat_mascot.webp", cap: "白猫 · 庭院看板猫" },
@@ -491,8 +494,8 @@
   };
   function galGrid(items) {
     return '<div class="gal-grid">' + items.map(g =>
-      '<figure class="gal-item" data-src="' + g.src + '?v=251027b" data-cap="' + g.cap + '">' +
-      '<img src="' + g.src + '?v=251027b" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
+      '<figure class="gal-item" data-src="' + g.src + '?v=251027c" data-cap="' + g.cap + '">' +
+      '<img src="' + g.src + '?v=251027c" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
     ).join("") + '</div>';
   }
   function showGallery() {
@@ -602,7 +605,7 @@
 
   /* ---------- 启动 ---------- */
   function boot() {
-    window.__GALGAME_VER = "251027b";
+    window.__GALGAME_VER = "251027c";
     $("#title-bg").innerHTML = ART.titleBg();
     bind();
     refreshTitle();
