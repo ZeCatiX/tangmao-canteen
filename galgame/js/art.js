@@ -91,7 +91,7 @@ const ART = (() => {
   };
   function catGirl(exprKey) {
     const img = CHARA_MAP[exprKey] || "smile";
-    return '<img class="chara-img" src="images/chara_' + img + '.webp?v=251026f" alt="唐猫" draggable="false">';
+    return '<img class="chara-img" src="images/chara_' + img + '.webp?v=251027a" alt="唐猫" draggable="false">';
   }
   /* 预加载全部差分，避免表情切换时闪白 */
   ["smile","normal","happy","excited","wink","shy","surprised","soft","sleepy","serious","smug","pout","sad","worried","cry"].forEach(n => {
@@ -189,7 +189,7 @@ const ART = (() => {
   /* ================= 场景背景（AI 厚涂竖版图包装为 svg，900x1600 与 9:16 生成图精确匹配） ================= */
   function photoBg(src, extra) {
     return '<svg viewBox="0 0 900 1600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">' +
-      '<image href="images/' + src + '?v=251026f" width="900" height="1600"/>' + (extra || "") +
+      '<image href="images/' + src + '?v=251027a" width="900" height="1600"/>' + (extra || "") +
       '</svg>';
   }
 
@@ -454,9 +454,12 @@ const ART = (() => {
       '</g>';
   }
 
-  /* ================= 标题背景（不夜城华灯：红金光束+诗灯雨帘+凤凰雕塑，上部夜空留给标题文字） ================= */
+  /* ================= 标题画面（galgame 正统：庭院暖光内景 + 看板猫立绘，上部留给标题文字） ================= */
   function titleBg() {
-    return photoBg("bg_avenue.jpg");
+    return '<svg viewBox="0 0 900 1600" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">' +
+      '<image href="images/bg_court.jpg?v=251027a" width="900" height="1600"/>' +
+      '<image href="images/chara_smile.webp?v=251027a" x="28" y="650" width="843" height="950"/>' +
+      '</svg>';
   }
 
   return { catGirl, cat, BGS, DISHES, titleBg };
