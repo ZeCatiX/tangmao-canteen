@@ -29,7 +29,9 @@
     "pretest": "node build.js",
     "vision:pipeline": "node vision_pipeline.js",
     "test:full": "node --test --test-concurrency=1 tests/*.test.js",
-    "posttest:full": "node scripts/cleanup_test_orders.js && node scripts/cleanup_test_dishes.js"
+    "posttest:full": "node scripts/cleanup_test_orders.js && node scripts/cleanup_test_dishes.js",
+    "loadtest": "node scripts/loadtest.js",
+    "health": "curl -s http://localhost:3000/health"
   },
   "dependencies": {
     "@fontsource/noto-sans-sc": "^5.3.0",
