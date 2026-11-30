@@ -543,3 +543,15 @@ button { font-family: var(--font-cn); cursor: pointer; }
     transition-duration: .01ms !important; transition-delay: 0s !important;
   }
 }
+
+/* ---------- 手机窄屏与触屏 ---------- */
+/* 窄屏下标题菜单收紧内边距与间距，让四个（有存档时五个）按钮排成一行。
+   原先 390 宽的屏幕上会折成 3+1，"关于"孤零零掉到第二行——这是新玩家在手机上看到的第一屏 */
+@media (max-width: 520px) {
+  #title-menu { gap: 5px; padding: 0 6px; }
+  #title-menu button { padding: 9px 7px; letter-spacing: .5px; text-indent: .5px; }
+}
+/* 触屏设备上顶栏按钮加高（原高约 27px，手指不易点准）；鼠标设备保持原样 */
+@media (pointer: coarse) {
+  #controls button { padding: 8px 12px; }
+}

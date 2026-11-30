@@ -14,6 +14,8 @@
     typing: false, typeTimer: null, autoTimer: null, blockTimer: null,
     auto: false, skip: false, playing: false,
     log: [],
+    // 画面状态：随存档一起保存，读档时据此恢复背景、立绘、音乐
+    bg: null, bgm: null, sprites: {},
   };
   let bgFront = "A";
 
@@ -23,7 +25,7 @@
   function fmtHtml(text) { return String(text).replace(/{name}/g, () => esc(state.name)); }
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
   function save() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ i: state.i, aff: state.aff, flags: state.flags, name: state.name, chapter: state.chapter })); } catch (e) { /* 隐身模式无 localStorage */ }
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ i: state.i, aff: state.aff, flags: state.flags, name: state.name, chapter: state.chapter, bg: state.bg, bgm: state.bgm, sprites: state.sprites })); } catch (e) { /* 隐身模式无 localStorage */ }
   }
   function loadSave() { try { return JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; } }
   function clearSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} }
@@ -35,6 +37,7 @@
 
   /* ---------- 背景与立绘 ---------- */
   function setBg(id) {
+    state.bg = id;
     const back = bgFront === "A" ? "bgB" : "bgA", front = bgFront === "A" ? "bgA" : "bgB";
     const backEl = $("#" + back), frontEl = $("#" + front);
     backEl.innerHTML = ART.BGS[id] ? ART.BGS[id]() : "";
@@ -51,11 +54,13 @@
       $("#sprites").appendChild(el);
     }
     if (who === "catgirl") el.innerHTML = ART.catGirl(expr || "normal");
-    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027j" alt="唐猫（白猫）" draggable="false">';
+    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027m" alt="唐猫（白猫）" draggable="false">';
     el.style.width = "clamp(220px, 60vmin, 400px)";
+    state.sprites[who] = { expr: expr || "normal", pos: pos || "center" };
     requestAnimationFrame(() => { el.className = "sprite pos-" + (pos || "center") + " breathe"; });
   }
   function hideSprite(who) {
+    delete state.sprites[who];
     const el = document.getElementById("spr-" + who);
     if (el) { el.style.opacity = "0"; setTimeout(() => el.remove(), 500); }
   }
@@ -123,7 +128,7 @@
     switch (cmd.t) {
       case "label": save(); next(); break;
       case "bg": setBg(cmd.id); next(); break;
-      case "bgm": AudioSys.playBgm(cmd.id); next(); break;
+      case "bgm": state.bgm = cmd.id; AudioSys.playBgm(cmd.id); next(); break;
       case "sfx": AudioSys.sfx(cmd.id); next(); break;
       case "show": showSprite(cmd.who, cmd.expr, cmd.pos); next(); break;
       case "hide": hideSprite(cmd.who); next(); break;
@@ -525,8 +530,8 @@
   // wide=true 用于横版剧情CG：格子更宽，一排少放几张，画面看得清
   function galGrid(items, wide) {
     return '<div class="gal-grid' + (wide ? " is-cg" : "") + '">' + items.map(g =>
-      '<figure class="gal-item" data-src="' + g.src + '?v=251027j" data-cap="' + g.cap + '">' +
-      '<img src="' + g.src + '?v=251027j" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
+      '<figure class="gal-item" data-src="' + g.src + '?v=251027m" data-cap="' + g.cap + '">' +
+      '<img src="' + g.src + '?v=251027m" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
     ).join("") + '</div>';
   }
   function showGallery() {
@@ -552,8 +557,10 @@
     if (sv) {
       state.i = sv.i; state.aff = sv.aff; state.flags = sv.flags || {};
       state.name = sv.name || "远客"; state.chapter = sv.chapter || "";
+      state.bg = sv.bg || null; state.bgm = sv.bgm || null; state.sprites = sv.sprites || {};
     } else {
       state.i = 0; state.aff = 0; state.flags = {}; state.name = "远客"; state.log = [];
+      state.bg = null; state.bgm = null; state.sprites = {};
     }
     $("#chapter-name").textContent = state.chapter || "序章";
     $("#title-screen").classList.add("hidden");
@@ -562,7 +569,22 @@
     $("#sprites").innerHTML = "";
     state.playing = true;
     AudioSys.unlock();
+    if (fromSave) restoreScene();
     next();
+  }
+  /* ---------- 读档时恢复画面 ---------- */
+  // 存档记的是"剧本走到第几句"，之前的换背景/立绘/音乐指令不会重放。
+  // 不恢复的话，读档后是一屏黑，只剩一个对话框悬着。
+  function restoreScene() {
+    // 旧存档里没有背景信息：往前找最近一条换背景指令兜底（近似值，只用于修复前留下的存档）
+    if (!state.bg) {
+      for (let k = state.i - 1; k >= 0; k--) {
+        if (SCRIPT[k].t === "bg") { state.bg = SCRIPT[k].id; break; }
+      }
+    }
+    if (state.bg) setBg(state.bg);
+    for (const who in state.sprites) showSprite(who, state.sprites[who].expr, state.sprites[who].pos);
+    if (state.bgm) AudioSys.playBgm(state.bgm);
   }
   function toTitle() {
     state.playing = false;
@@ -576,7 +598,9 @@
     refreshTitle();
   }
   function refreshTitle() {
-    $("#t-continue").style.display = loadSave() ? "" : "none";
+    // 有存档才可用；不可用时由样式隐藏（#title-menu button:disabled { display: none }）。
+    // 必须改的是 disabled：只改 display 的话，有存档时按钮仍是禁用的，看得见却点不动
+    $("#t-continue").disabled = !loadSave();
     const got = getEndings().length;
     $("#t-endings").textContent = "结局收集 " + got + "/" + Object.keys(STORY.ENDINGS).length;
   }
@@ -636,7 +660,7 @@
 
   /* ---------- 启动 ---------- */
   function boot() {
-    window.__GALGAME_VER = "251027j";
+    window.__GALGAME_VER = "251027m";
     $("#title-bg").innerHTML = ART.titleBg();
     bind();
     refreshTitle();
