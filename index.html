@@ -18,7 +18,7 @@
     <link href="node_modules/bootstrap/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="preload" as="image" href="/assets/illustrations/hero-tangcat-v12.webp?v=20260928n">
     <link rel="stylesheet" href="node_modules/bootstrap-icons/font/bootstrap-icons.min.css">
-    <link rel="stylesheet" href="styles.css?v=20261128a">
+    <link rel="stylesheet" href="styles.css?v=20261130d">
     <script>
       (function(){
         try {
@@ -199,7 +199,9 @@
                                 <h2 class="mb-0">登录</h2>
                             </div>
                             <div class="card-body p-5">
-                                <img src="assets/illustrations/login-cat.webp?v=20261016" alt="唐猫庭院迎宾猫" style="width:100%;border-radius:12px;margin-bottom:18px;display:block;">
+                                <img src="assets/illustrations/login-cat.webp?v=20261016" alt="唐猫庭院迎宾猫" style="width:100%;border-radius:12px;margin-bottom:14px;display:block;">
+                                <!-- 定心提示(2026-11-30 登录摩擦): 登录是可选的, 别让顾客以为必须注册才能点餐 -->
+                                <p style="font-size:0.82rem;color:var(--text-light);text-align:center;line-height:1.7;margin:0 0 16px;">不登录也能直接点餐<br>登录后可收藏菜品、记住口味、查看历史订单</p>
                                 <form id="login-form" novalidate>
                                     <div class="mb-3">
                                         <label for="login-username" class="form-label">用户名</label>
@@ -215,7 +217,7 @@
                                     还没有账号？<a href="#" id="goto-register" style="color:var(--primary-accent);text-decoration:none;font-weight:600;">去注册</a>
                                 </div>
                                 <div class="mt-2 text-center">
-                                    <button class="btn btn-link" id="back-to-home">返回</button>
+                                    <button class="btn btn-link" id="back-to-home">先不登录，继续点餐</button>
                                 </div>
                             </div>
                         </div>
@@ -694,7 +696,7 @@
                         </div>
                         <div id="recommendation-result" class="d-none">
                             <div class="mb-4">
-                                <h4 class="text-danger">为您推荐</h4>
+                                <h3 class="text-danger" style="font-size:calc(1.275rem + 0.3vw);">为您推荐</h3>
                                 <div class="list-group" id="dish-list"></div>
                                 <div class="mt-3 p-3 rounded-3" style="background:linear-gradient(135deg,#fdf6f0,#f5ebe0);border:1px solid rgba(201,169,110,0.45);">
                                     <div class="row g-2 align-items-center">
@@ -1321,7 +1323,7 @@
     </div>
 
     <script src="node_modules/bootstrap/dist/js/bootstrap.bundle.min.js" defer></script>
-    <script src="script.js?v=20261128fx" defer></script>
+    <script src="script.js?v=20261130mn" defer></script>
     <script src="js/password-toggle.js?v=20260910" defer></script>
     <!-- 回到顶部按钮 -->
     <button id="back-to-top" onclick="scrollToTop()" title="回到顶部" aria-label="回到顶部">↑</button>

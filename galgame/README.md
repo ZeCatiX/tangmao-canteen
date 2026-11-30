@@ -52,6 +52,7 @@ galgame/
 | `dish` / `card` | 菜品 CG 卡 / 通用卡片（一桌菜方案、口味档案、宣传页） |
 | `quiz` / `budget` | 猜菜名小游戏 / 预算挑战小游戏（数据见 `QUIZZES` / `BUDGET_GAME`） |
 | `chapter` / `bg` / `bgm` / `show` / `hide` | 章节大字 / 背景 / 音乐 / 立绘 |
+| `cg` | 剧情CG全屏演出（src 图片 / caption 说明文字 / focus 横向焦点百分比，0-100，默认 50；左右分开的构图用它保住主体） |
 | `nameinput` / `set` / `if` / `jump` / `ending` | 名字输入 / 状态（aff 或 flag=value）/ 分支（affGte 或 flagHas）/ 跳转 / 结局 |
 
 新增菜品 CG：在 `art.js` 的 `DISHES` 加 SVG、`story.js` 的 `DISH_INFO` 加资料即可。

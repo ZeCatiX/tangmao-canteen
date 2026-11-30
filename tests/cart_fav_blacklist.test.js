@@ -157,7 +157,7 @@ describe('购物车操作深度E2E测试', () => {
     await page.evaluate(() => document.getElementById('nav-cart')?.click());
     await sleep(500);
     const cartRows = await page.evaluate(() => {
-      const rows = document.querySelectorAll('#cart-table-body tr');
+      const rows = document.querySelectorAll('#cart-table-body .cart-item-card');
       return rows.length;
     });
     assert.ok(cartRows > 0, '购物车应显示菜品行');
@@ -234,7 +234,7 @@ describe('购物车操作深度E2E测试', () => {
     await sleep(200);
     await page.evaluate(() => showCart());
     await sleep(500);
-    const beforeCount = await page.evaluate(() => document.querySelectorAll('#cart-table-body tr').length);
+    const beforeCount = await page.evaluate(() => document.querySelectorAll('#cart-table-body .cart-item-card').length);
     assert.ok(beforeCount > 0, '删除前购物车应有菜品: ' + beforeCount);
     // 点击删除第一个
     await page.evaluate(() => {
@@ -244,7 +244,7 @@ describe('购物车操作深度E2E测试', () => {
       }
     });
     await sleep(500);
-    const afterCount = await page.evaluate(() => document.querySelectorAll('#cart-table-body tr').length);
+    const afterCount = await page.evaluate(() => document.querySelectorAll('#cart-table-body .cart-item-card').length);
     assert.ok(afterCount < beforeCount, `删除后菜品应减少 ${beforeCount}→${afterCount}`);
     assert.equal(realErrors().length, 0, '删除菜品不应有错误');
   });

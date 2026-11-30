@@ -3,7 +3,7 @@
 // 依赖注入: db/logger/softAuth/state/readJSON/mlworker(worker 健康与打分分发)
 const path = require('path');
 const fs = require('fs');
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const tableRecommend = require('../../table_recommend');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -180,14 +180,23 @@ function register(app, deps) {
   // ═══════════════════════════════════════════════
 
   // 组合推荐要过一遍 worker 批量打分，比普通查询贵，单独限流（env 可覆盖）。
-  // 默认 100 次/15 分钟：店内 WiFi 下顾客共享出口 IP，整店共享额度，不宜过低。
+  // 限流键修正(2026-11-30): 此前按 IP 计数、靠把默认额度调到 100 来迁就"店内共用出口 IP"——前提本身有缺陷:
+  // 满座 30 桌的席面生成/换菜/加菜全挤进同一个额度桶, 高峰会互相挤爆。改为 IP+桌号(每桌独立额度);
+  // 另加一条按 IP 的宽松兜底(5 倍), 防止轮换桌号刷接口把 ML worker 打满。
   const TABLE_RATE_LIMIT_RAW = parseInt(process.env.TABLE_RATE_LIMIT_MAX || '100');
   const TABLE_RATE_LIMIT_MAX =
     Number.isFinite(TABLE_RATE_LIMIT_RAW) && TABLE_RATE_LIMIT_RAW >= 1 ? TABLE_RATE_LIMIT_RAW : 30;
+  const TABLE_RATE_MSG = { success: false, error: '一桌菜生成过于频繁，请稍后再试' };
   const tableLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: TABLE_RATE_LIMIT_MAX,
-    message: { success: false, error: '一桌菜生成过于频繁，请稍后再试' },
+    keyGenerator: (req) => ipKeyGenerator(req.ip) + ':t' + ((req.body && String(req.body.tableNumber || '').trim()) || 'x'),
+    message: TABLE_RATE_MSG,
+  });
+  const tableBackstopLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: TABLE_RATE_LIMIT_MAX * 5,
+    message: TABLE_RATE_MSG,
   });
 
   const TABLE_SPICY_LEVELS = ['无', '不辣', '微辣', '中辣', '重辣'];
@@ -376,6 +385,10 @@ function register(app, deps) {
       price: Math.round((Number(d.price) || 0) * 100) / 100,
       price_unit: d.price_unit || '',
       serving: d.serving || '',
+      // description 必带(2026-11-30 修复): 起售量信息只存在这里("3个起"/"2个起")。此前 DTO 漏了这个字段,
+      // 顾客端 minQtyOf 读不到 → 席面里选到核桃包/迷你肉夹馍时: 结果页显示 ×1、总价少算、
+      // 「整体加购」按 1 个进车 → 结账被起售量校验拒掉(整单下不了)。服务端总价一直是按起售量算的, 两端对不上。
+      description: d.description || '',
       image_url: d.image_url || '',
       qty: 1,
       pool,
@@ -383,7 +396,7 @@ function register(app, deps) {
     };
   }
 
-  app.post('/api/recommend/table', tableLimiter, softAuth, async (req, res) => {
+  app.post('/api/recommend/table', tableLimiter, tableBackstopLimiter, softAuth, async (req, res) => {
     const params = parseTableParams(req.body || {});
     if (params.error) {
       return res.status(400).json({ success: false, error: params.error });
@@ -472,6 +485,7 @@ function register(app, deps) {
           partySize: params.partySize,
           budgetPerPerson: params.budgetPerPerson,
           reservedExtras: riceReserve,
+            userPrefs: tableRecommend.buildTableUserPrefs(params, profile), // 理由附注用(2026-11-30)
         })
         .map((s) => ({
           key: s.key,
@@ -566,7 +580,7 @@ function register(app, deps) {
   });
 
   // 单道更换：同池重新打分，排除桌上已有的菜，返回最高分的替代
-  app.post('/api/recommend/table/swap', tableLimiter, softAuth, async (req, res) => {
+  app.post('/api/recommend/table/swap', tableLimiter, tableBackstopLimiter, softAuth, async (req, res) => {
     const params = parseTableParams(req.body || {});
     if (params.error) {
       return res.status(400).json({ success: false, error: params.error });
@@ -622,7 +636,7 @@ function register(app, deps) {
         : null;
       const withReason = (c) => ({
         ...dishToResult(c, poolKey),
-        reason: tableRecommend.reasonFor(c, poolKey, variant, params.partySize),
+        reason: tableRecommend.reasonFor(c, poolKey, variant, params.partySize, tableRecommend.buildTableUserPrefs(params, profile)),
       });
       // 候选列表模式(list=true): 换菜弹窗数据源——顾客自选, 算法只排优先级不再替顾客拍板。
       // 2026-11-18 返回全量候选(曾按前12截断, 标签浏览场景下用户实点热菜只有12道不符合"全包含"预期);

@@ -928,18 +928,18 @@ function showCart() {
             esc(x.note || '') +
             '" maxlength="30" placeholder="备注：少辣/不要香菜…" style="font-size:0.75rem;padding:2px 6px;border:1px solid #e4dbcf;border-radius:6px;width:100%;max-width:220px;box-sizing:border-box;" aria-label="菜品备注"></div></div>' +
             '<div style="display:flex;align-items:center;gap:10px;margin-top:6px;">' +
-            '<div class="input-group input-group-sm" style="width:110px;height:30px;align-items:stretch;"><button class="btn btn-outline-secondary cart-qty-minus" data-id="' +
+            '<div class="input-group input-group-sm" style="width:110px;height:30px;align-items:stretch;"><button class="btn btn-outline-secondary cart-qty-minus" aria-label="减少数量" title="减少数量" data-id="' +
             esc(String(x.id)) +
             '" style="padding:0 8px;height:30px;font-size:0.9rem;font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:6px 0 0 6px;line-height:1;">−</button>' +
-            '<input type="text" class="form-control text-center cart-qty-input" data-id="' +
+            '<input type="text" inputmode="numeric" aria-label="数量" class="form-control text-center cart-qty-input" data-id="' +
             esc(String(x.id)) +
             '" value="' +
             esc(String(qtyVal)) +
             '" style="width:38px;height:30px;font-size:0.82rem;font-weight:600;padding:0;border-radius:0;border-left:1px solid #dee2e6;border-right:1px solid #dee2e6;text-align:center;display:flex;align-items:center;justify-content:center;">' +
-            '<button class="btn btn-outline-secondary cart-qty-plus" data-id="' +
+            '<button class="btn btn-outline-secondary cart-qty-plus" aria-label="增加数量" title="增加数量" data-id="' +
             esc(String(x.id)) +
             '" style="padding:0 8px;height:30px;font-size:0.9rem;font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:0 6px 6px 0;line-height:1;">+</button></div>' +
-            '<button class="btn btn-sm btn-outline-danger cart-remove-btn" data-id="' +
+            '<button class="btn btn-sm btn-outline-danger cart-remove-btn" aria-label="移除这道菜" title="移除" data-id="' +
             esc(String(x.id)) +
             '" style="align-self:flex-start;padding:2px 8px;font-size:0.75rem;"><i class="bi bi-x"></i></button>' +
             '<div style="margin-left:auto;color:#c0392b;font-weight:600;">' +
