@@ -269,6 +269,43 @@ async function main() {
       JSON.stringify(added)
     );
 
+    // ══ ③c 375px 席面卡片不溢出(2026-11-30 走查截图发现: 加「✕ 不要这道」后控件组超宽, flex-end 向左溢出,
+    //    价格首位被卡片 overflow:hidden 裁掉——页面级 scrollWidth 测不出, 必须直接量控件组内部) ══
+    await page.setViewport({ width: 375, height: 812, isMobile: true, hasTouch: true });
+    const mob = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const d1 = { id: 9001, name: '回归甲', price: 100, category: '热菜', spiciness: '不辣', reason: '测试', pool: '热菜', image_url: '', _qty: 1 };
+      const d2 = { id: 9002, name: '回归乙', price: 222, category: '热菜', spiciness: '不辣', reason: '测试', pool: '热菜', image_url: '', _qty: 1 };
+      tableSets = [{ style: '家常版', dishes: [d1, d2], totalPrice: 322, perPerson: 161, overBudget: false, autoItems: [], chosenDrinkIds: [] }];
+      lastTableParams = { partySize: 2, budgetPerPerson: 150 };
+      // 必须先把席面结果页切出来再量: 区块不活跃时是 display:none, 所有矩形为 0, 断言会空转通过
+      const prev = (document.querySelector('.section.active') || {}).id || 'home-section';
+      renderTableSets();
+      showSection('table-result-section');
+      await sleep(400);
+      const rows = Array.from(document.querySelectorAll('.tsc-controls'));
+      const bad = [];
+      let measured = 0;
+      rows.forEach((c) => {
+        const cr = c.getBoundingClientRect();
+        if (cr.width === 0) return;
+        measured++;
+        if (c.scrollWidth > c.clientWidth + 1) bad.push('内部溢出 ' + c.scrollWidth + '>' + c.clientWidth);
+        Array.from(c.children).forEach((ch) => {
+          const r = ch.getBoundingClientRect();
+          if (r.left < cr.left - 1 || r.right > cr.right + 1) bad.push('子元素越界 ' + ch.className);
+        });
+      });
+      const btns = Array.from(document.querySelectorAll('.table-set-card .card-header .btn')).filter((b) => b.offsetHeight > 0);
+      const tallBtn = btns.filter((b) => b.offsetHeight > 44).length; // 文字被挤成两行 → 高度异常
+      showSection(prev);
+      return { rows: rows.length, measured, bad, btnMeasured: btns.length, tallBtn, vw: window.innerWidth };
+    });
+    await page.setViewport({ width: 1360, height: 900 });
+    // measured>0 且 btnMeasured>0 才说明真的量到了可见元素(防再次空转)
+    ok('D11 375px 席面控件组不溢出(价格不被裁/换行不越界)', mob.measured > 0 && mob.bad.length === 0, JSON.stringify(mob));
+    ok('D12 375px 套卡头按钮文字不折行', mob.btnMeasured > 0 && mob.tallBtn === 0, '按钮 ' + mob.btnMeasured + ' 异常 ' + mob.tallBtn);
+
     // ══ ⑤ 桌号选择器即时校验 ══
     const tp = await page.evaluate(async () => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

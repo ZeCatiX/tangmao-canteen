@@ -1045,6 +1045,9 @@ function renderTableSets() {
               esc(formatPrice(d)) +
               '</div>' +
               stepper +
+              // 换/加/✕ 包成一个不可拆的动作组(2026-11-30): 窄屏下控件组折行时按「价格+步进」「换 加 ✕」
+              // 两组整齐换行, 而不是把"换"留在上一行、"加/✕"孤零零掉下去
+              '<span class="tsc-actions" style="display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;">' +
               '<button class="btn btn-sm table-swap-btn" data-set="' +
               si +
               '" data-id="' +
@@ -1063,6 +1066,7 @@ function renderTableSets() {
               '" data-id="' +
               d.id +
               '" title="不要这道" aria-label="不要这道" style="background:transparent;border:none;color:var(--text-light);border-radius:50%;width:26px;height:26px;padding:0;font-size:0.85rem;line-height:1;flex:0 0 auto;">✕</button>' +
+              '</span>' +
               '</div>' +
               '</div>'
             );
