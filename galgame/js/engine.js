@@ -49,7 +49,7 @@
       $("#sprites").appendChild(el);
     }
     if (who === "catgirl") el.innerHTML = ART.catGirl(expr || "normal");
-    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027c" alt="唐猫（白猫）" draggable="false">';
+    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027f" alt="唐猫（白猫）" draggable="false">';
     el.style.width = "clamp(220px, 60vmin, 400px)";
     requestAnimationFrame(() => { el.className = "sprite pos-" + (pos || "center") + " breathe"; });
   }
@@ -178,8 +178,11 @@
     card.querySelectorAll(".oc-close").forEach((b) => b.addEventListener("click", () => { AudioSys.sfx("click"); closeOverlay(onClose); }));
   }
   function closeOverlay(onClose) {
-    $("#overlay").classList.add("hidden");
-    $("#overlay").classList.remove("ending");
+    const ov = $("#overlay");
+    ov.classList.add("hidden");
+    ov.classList.remove("ending", "cg");
+    // 弹层关闭后清掉点击处理，避免上一种弹层（如全屏CG）的整屏点击行为残留到下一种
+    ov.onclick = null;
     // 未进入游戏时（标题上下文的弹层关闭），恢复标题屏
     if (!state.playing) $("#title-screen").classList.remove("hidden");
     if (onClose) onClose();
@@ -367,13 +370,22 @@
   /* ---------- 全屏 CG（插画特写） ---------- */
   function showCg(cmd) {
     stopSkip();
+    const ov = $("#overlay");
+    let done = false;
+    // CG 是整屏演出，没有露出的遮罩可点：全屏任意位置点击都继续。只结算一次，
+    // 避免同一下击既触发卡片上的点击又冒泡到遮罩。
+    const advance = () => { if (done) return; done = true; AudioSys.sfx("click"); closeOverlay(() => next()); };
     openOverlay(
-      '<div class="cg-view">' +
+      '<div class="cg-stage">' +
       '<img src="' + esc(cmd.src) + '" alt="">' +
       (cmd.caption ? '<div class="cg-caption">' + esc(fmt(cmd.caption)) + '</div>' : "") +
-      '<button class="oc-close">继续</button></div>',
+      '<div class="cg-next">点击继续 ▾</div>' +
+      '</div>',
       () => next()
     );
+    ov.classList.add("cg");
+    // openOverlay 只在点中遮罩本身时关闭；全屏 CG 下改为整屏可点
+    ov.onclick = advance;
   }
 
   /* ---------- 选项 ---------- */
@@ -436,7 +448,7 @@
       "<p>《唐猫庭院 · 千年陕菜谭》是一款网页视觉小说（galgame），为唐猫庭院餐厅与其点餐推荐系统而作。</p>" +
       "<h3>怎么玩</h3><ul><li>点击画面推进对话；选项会影响看板猫对你的好感——有些话，说错了会伤到她</li><li>七种结局（含两个隐藏），收集全部结局有彩蛋</li><li>支持自动播放 / 快进 / 对话记录；进度自动保存</li></ul>" +
       "<h3>运行方式</h3><p>零依赖纯前端：直接打开 index.html，或经由点餐系统访问 <code>/galgame/</code>。</p>" +
-      "<h3>制作</h3><p>剧本 / 立绘 / 场景 / 音乐全部代码生成（SVG + WebAudio），无外部素材。菜品数据、菜单与图片素材由唐猫庭院提供。MIT License。</p>" +
+      "<h3>制作</h3><p>剧本、音乐与菜品插画由代码写成（SVG + WebAudio）；人物立绘与场景画面为 AI 生成后逐张校对。菜品数据、菜单与图片素材由唐猫庭院提供。MIT License。</p>" +
       '<button class="oc-close">回到标题</button>', null
     );
   }
@@ -492,16 +504,17 @@
       { src: "images/bg_title.jpg", cap: "庭院的门" },
     ],
   };
-  function galGrid(items) {
-    return '<div class="gal-grid">' + items.map(g =>
-      '<figure class="gal-item" data-src="' + g.src + '?v=251027c" data-cap="' + g.cap + '">' +
-      '<img src="' + g.src + '?v=251027c" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
+  // wide=true 用于横版剧情CG：格子更宽，一排少放几张，画面看得清
+  function galGrid(items, wide) {
+    return '<div class="gal-grid' + (wide ? " is-cg" : "") + '">' + items.map(g =>
+      '<figure class="gal-item" data-src="' + g.src + '?v=251027f" data-cap="' + g.cap + '">' +
+      '<img src="' + g.src + '?v=251027f" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
     ).join("") + '</div>';
   }
   function showGallery() {
     openOverlay(
       '<h2>画 廊</h2><p class="gal-hint">庭院纪念册 · 点击图片放大赏玩</p>' +
-      '<h3 class="gal-sec">剧情时刻</h3>' + galGrid(GALLERY.cg) +
+      '<h3 class="gal-sec">剧情时刻</h3>' + galGrid(GALLERY.cg, true) +
       '<h3 class="gal-sec">看板猫 · 唐猫</h3>' + galGrid(GALLERY.chara) +
       '<h3 class="gal-sec">庭院风景</h3>' + galGrid(GALLERY.bg) +
       '<button class="oc-close">回到标题</button>', null);
@@ -605,7 +618,7 @@
 
   /* ---------- 启动 ---------- */
   function boot() {
-    window.__GALGAME_VER = "251027c";
+    window.__GALGAME_VER = "251027f";
     $("#title-bg").innerHTML = ART.titleBg();
     bind();
     refreshTitle();

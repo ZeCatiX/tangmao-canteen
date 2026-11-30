@@ -204,10 +204,16 @@ button { font-family: var(--font-cn); cursor: pointer; }
 /* 画廊 */
 .gal-hint { text-align: center; color: rgba(243,230,200,.72); font-size: 12.5px; letter-spacing: 2px; margin: 2px 0 4px; }
 .gal-sec { color: var(--tang-gold-bright); font-size: 15px; letter-spacing: 4px; margin: 20px 0 10px !important; border-bottom: 1px solid rgba(217,178,106,.4) !important; padding-bottom: 7px; }
-.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.gal-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; align-items: start; }
 .gal-item { margin: 0; cursor: pointer; border: 1px solid rgba(217,178,106,.4); border-radius: 8px; overflow: hidden; background: rgba(20,10,12,.5); transition: transform .15s ease, border-color .15s ease; }
 .gal-item:hover { transform: translateY(-2px); border-color: var(--tang-gold-bright); }
-.gal-item img { width: 100%; aspect-ratio: 3/4; object-fit: cover; display: block; background: #170a0d; }
+/* 缩略图不再统一裁成 3:4（否则横版CG左右各切掉大半）。
+   竖图(立绘≈0.89/背景≈0.56)统一用 3:4 占位：懒加载的图加载前没有固有尺寸，
+   高度为0会永远滚不进视口——占位框既保证能加载，也避免加载时布局跳动 */
+.gal-item img { width: 100%; aspect-ratio: 3/4; object-fit: contain; display: block; background: radial-gradient(ellipse at center, #241318, #10080a); }
+/* 横版CG(16:9)：格子更宽、占位框用16:9，整张画面完整可见 */
+.gal-grid.is-cg { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.gal-grid.is-cg .gal-item img { aspect-ratio: 16/9; }
 .gal-item figcaption { font-size: 11px; color: rgba(243,230,200,.85); text-align: center; padding: 4px 2px 6px; letter-spacing: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #overlay-card .oc-back {
   background: rgba(30,15,18,.85); color: var(--paper);
@@ -460,12 +466,65 @@ button { font-family: var(--font-cn); cursor: pointer; }
 .bg-layer { transition: opacity 1s ease, filter .9s ease; }
 #vignette { transition: background .9s ease; }
 
-/* ---------- 全屏 CG ---------- */
+/* ---------- 结局页压暗 ---------- */
 #overlay.ending { background: rgba(8, 4, 6, .6); }
+
+/* ---------- 画廊大图（在卡片内完整显示原图） ---------- */
 .cg-view { text-align: center; }
 .cg-view img {
-  max-width: 100%; max-height: 66vh; object-fit: contain;
+  display: block; margin: 0 auto;
+  max-width: 100%; max-height: 70vh; width: auto; height: auto; object-fit: contain;
   border: 1px solid rgba(217, 178, 106, .6); border-radius: 8px;
   box-shadow: 0 12px 60px rgba(0, 0, 0, .8);
 }
-.cg-caption { color: var(--tang-gold-bright); font-size: 14.5px; letter-spacing: 2px; margin-top: 12px; line-height: 1.8; }
+.cg-view .cg-caption {
+  color: var(--tang-gold-bright); font-size: 14.5px; letter-spacing: 2px;
+  margin: 12px 0 0; line-height: 1.8;
+}
+.cg-view .bg-actions { display: flex; justify-content: center; gap: 10px; margin-top: 10px; }
+.cg-view .bg-actions button { margin: 0; }
+
+/* ---------- 剧情CG演出（真·全屏：盖住舞台，不带卡片底） ----------
+   全部规则限定在 #overlay.cg 之下，与画廊大图(.cg-view)互不影响 */
+#overlay.cg {
+  background: #0a0507;
+  cursor: pointer;
+  padding: 0;
+}
+#overlay.cg #overlay-card {
+  width: 100%; max-width: none; height: 100%; max-height: none;
+  background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0;
+  overflow: hidden;
+}
+#overlay.cg .cg-stage {
+  position: relative; width: 100%; height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  animation: cgIn .9s ease both;
+}
+@keyframes cgIn { from { opacity: 0; transform: scale(1.035); } }
+#overlay.cg .cg-stage img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; object-position: 50% 32%;
+}
+/* 竖屏看横版CG时优先保住人物的脸；宽屏则整张放进画面 */
+@media (min-aspect-ratio: 1/1) {
+  #overlay.cg .cg-stage img { object-fit: contain; background: #0a0507; }
+}
+/* 底部压暗，让说明文字可读且不抢画面 */
+#overlay.cg .cg-stage::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 40%;
+  background: linear-gradient(180deg, transparent, rgba(8, 4, 6, .9) 62%, rgba(8, 4, 6, .96));
+  pointer-events: none;
+}
+/* 说明文字贴底，落在压暗区里，不压人物的脸 */
+#overlay.cg .cg-caption {
+  position: relative; z-index: 1;
+  color: var(--paper); font-size: 14.5px; letter-spacing: 2px; line-height: 1.8;
+  text-align: center; max-width: 88%;
+  padding: 0 0 max(46px, calc(env(safe-area-inset-bottom) + 40px));
+  text-shadow: 0 1px 8px #000, 0 0 22px rgba(0, 0, 0, .9);
+}
+#overlay.cg .cg-next {
+  position: absolute; z-index: 1; right: 18px; bottom: 14px;
+  color: rgba(243, 230, 200, .72); font-size: 12px; letter-spacing: 3px;
+}

@@ -543,12 +543,19 @@ function loadModelManagement() {
     document.getElementById('model-mgr-fb').textContent = m.feedbackCount || '0';
   }).catch(() => { console.warn('数据加载失败'); });
   // 历史模型版本
+  // 备份行的指标/训练时间是未知(null), 显示"未知"而非 "-"(看着像没加载出来); 文件时间放悬停提示
+  const fmtKnown = (v, digits) => (v === null || v === undefined ? '未知' : Number(v).toFixed(digits));
+  const fmtTrained = (h) => {
+    if (h.trainedAt) return new Date(h.trainedAt).toLocaleString();
+    const tip = h.fileTime ? '备份文件时间 ' + new Date(h.fileTime).toLocaleString() + '，非训练时间' : '备份未随档保存训练时间';
+    return '<span title="' + esc(tip) + '" style="color:#a08b6a;">未知</span>';
+  };
   fetch('/api/admin/model-history').then(r => r.json()).then(d => {
     if (!d.success) return;
     document.querySelector('#model-history-table').innerHTML = d.history.map((h, i) =>
       '<tr' + (h.isCurrent ? ' style="background:#fdf2e9;"' : '') + '><td>' + esc(h.version) + '</td><td>'
-      + (h.trainedAt ? new Date(h.trainedAt).toLocaleString() : '-') + '</td><td>' + (h.r2 ? h.r2.toFixed(4) : '-') + '</td><td>'
-      + esc(h.feedbackCount || '0') + '</td><td>' + esc(h.file) + '</td><td>' + (h.isCurrent ? '当前' : '') + '</td></tr>'
+      + fmtTrained(h) + '</td><td>' + fmtKnown(h.r2, 4) + '</td><td>'
+      + (h.feedbackCount === null || h.feedbackCount === undefined ? '未知' : esc(h.feedbackCount)) + '</td><td>' + esc(h.file) + '</td><td>' + (h.isCurrent ? '当前' : '备份') + '</td></tr>'
     ).join('');
   }).catch(() => { console.warn('数据加载失败'); });
 }
@@ -601,14 +608,20 @@ function loadMonitor() {
   }).catch(() => { console.warn('数据加载失败'); });
 }
 // 模型版本对比
+// 备份行指标未知(null) → "未知"(同 loadModelManagement 的诚实性修正, 不拿 0 冒充测量值)
 function loadModelCompare() {
+  const fmtKnown = (v, digits) => (v === null || v === undefined ? '未知' : Number(v).toFixed(digits));
+  const fmtTrained = (v) => {
+    if (v.trainedAt) return new Date(v.trainedAt).toLocaleString();
+    return '<span style="color:#a08b6a;" title="备份未随档保存训练时间">未知</span>';
+  };
   fetch('/api/admin/model-compare').then(r => { if (!r.ok) throw Error('HTTP '+r.status); return r.json(); }).then(d => {
     if (!d.success) { console.warn('[model-compare] API请求失败'); return; }
     document.querySelector('#model-compare-table').innerHTML = d.versions.map((v, i) =>
       '<tr' + (v.isCurrent ? ' style="background:#fdf2e9;"' : '') + '><td>' + esc(v.label) + '</td><td>'
-      + (v.trainedAt ? new Date(v.trainedAt).toLocaleString() : '-') + '</td><td>' + (v.r2 ? v.r2.toFixed(4) : '-') + '</td><td>'
-      + (v.mse ? v.mse.toFixed(4) : '-') + '</td><td>' + (v.mae ? v.mae.toFixed(4) : '-') + '</td><td>'
-      + (v.feedbackCount || '0') + '</td><td>' + (v.isCurrent ? '当前' : '') + '</td></tr>'
+      + fmtTrained(v) + '</td><td>' + fmtKnown(v.r2, 4) + '</td><td>'
+      + fmtKnown(v.mse, 4) + '</td><td>' + fmtKnown(v.mae, 4) + '</td><td>'
+      + (v.feedbackCount === null || v.feedbackCount === undefined ? '未知' : esc(v.feedbackCount)) + '</td><td>' + (v.isCurrent ? '当前' : '备份') + '</td></tr>'
     ).join('');
     // 显示特征重要性
     if (d.currentImportance && d.currentImportance.length) {
