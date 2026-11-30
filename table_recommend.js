@@ -212,8 +212,28 @@ function pickFromPool(queue, quota, softCap, state, opts = {}) {
   return { taken, overBudget };
 }
 
+// 偏好附注(2026-11-30): 席面页写着"已结合你的口味档案", 但此前理由是纯属性模板(池/菜品自身辣度/价格/人气),
+// 完全不体现顾客偏好。这里把菜品属性与顾客的明确偏好逐维比对(辣度/咸淡/甜酸), 命中就在原话术后追加半句;
+// 只取第一处命中, 保持"一句话"; 中性偏好('无')或未传偏好时不追加, 原文案与既有断言零变化。
+function prefNote(dish, prefs) {
+  if (!prefs || !dish) return '';
+  const hit = (pref, val) => !!pref && !!val && pref !== '无' && val !== '无' && pref === val;
+  if (hit(prefs['辣度'], dish.spiciness)) {
+    return dish.spiciness === '不辣' ? '，不辣正合你的口味' : `，辣度正是你要的${dish.spiciness}`;
+  }
+  if (hit(prefs['咸淡'], dish.saltiness)) return `，咸淡${dish.saltiness}正对口`;
+  if (hit(prefs['甜酸'], dish.sweetness)) {
+    return dish.sweetness === '无味' ? '，不甜不酸正合口味' : `，${dish.sweetness}合你的口味`;
+  }
+  return '';
+}
+
 // 一句话推荐理由（按池 + 属性模板）；话术以"猫掌柜"人格口吻输出
-function reasonFor(dish, pool, variant, partySize) {
+// prefs(可选)=buildTableUserPrefs 的结果; 不传时与改造前完全一致
+function reasonFor(dish, pool, variant, partySize, prefs) {
+  return reasonBase(dish, pool, variant, partySize) + prefNote(dish, prefs);
+}
+function reasonBase(dish, pool, variant, partySize) {
   const spicy = dish.spiciness || '不辣';
   const isSpicy = /辣/.test(spicy) && spicy !== '不辣';
   const price = Number(dish.price) || 0;
@@ -245,7 +265,7 @@ function reasonFor(dish, pool, variant, partySize) {
 // 组合主入口：输入已打分（_score）的四个池，输出三套套餐。
 // 每套 dishes 元素形如 { dish, pool, reason }，总价/人均由跨池共享的 state 累计。
 // reservedExtras：预算外固定项（如按人数自动配的米饭）——先从预算里预留，保证含米饭的人均仍落在所选档位内。
-function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
+function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras, userPrefs }) {
   const sets = [];
   // 席面记账价：起售菜按 max(起售量, 人数) 计价（与客户端显示归一化同口径，2026-11-17）。
   // 排序话术仍用单价；预算/限价/总价全用记账价。
@@ -437,7 +457,7 @@ function buildTableSets({ pools, partySize, budgetPerPerson, reservedExtras }) {
       if (!best || (p.dish._score || 0) > (best.dish._score || 0)) best = p;
     }
     const dishes = picked.map(p => {
-      const reason = reasonFor(p.dish, p.pool, variant, partySize);
+      const reason = reasonFor(p.dish, p.pool, variant, partySize, userPrefs);
       if (p === best && (p.dish._score || 0) > 0) {
         return { dish: p.dish, pool: p.pool, reason: `${reason}，AI 匹配度 ${Math.round((p.dish._score || 0) / 5 * 100)}%` };
       }

@@ -385,6 +385,10 @@ function register(app, deps) {
       price: Math.round((Number(d.price) || 0) * 100) / 100,
       price_unit: d.price_unit || '',
       serving: d.serving || '',
+      // description 必带(2026-11-30 修复): 起售量信息只存在这里("3个起"/"2个起")。此前 DTO 漏了这个字段,
+      // 顾客端 minQtyOf 读不到 → 席面里选到核桃包/迷你肉夹馍时: 结果页显示 ×1、总价少算、
+      // 「整体加购」按 1 个进车 → 结账被起售量校验拒掉(整单下不了)。服务端总价一直是按起售量算的, 两端对不上。
+      description: d.description || '',
       image_url: d.image_url || '',
       qty: 1,
       pool,
@@ -481,6 +485,7 @@ function register(app, deps) {
           partySize: params.partySize,
           budgetPerPerson: params.budgetPerPerson,
           reservedExtras: riceReserve,
+            userPrefs: tableRecommend.buildTableUserPrefs(params, profile), // 理由附注用(2026-11-30)
         })
         .map((s) => ({
           key: s.key,
@@ -631,7 +636,7 @@ function register(app, deps) {
         : null;
       const withReason = (c) => ({
         ...dishToResult(c, poolKey),
-        reason: tableRecommend.reasonFor(c, poolKey, variant, params.partySize),
+        reason: tableRecommend.reasonFor(c, poolKey, variant, params.partySize, tableRecommend.buildTableUserPrefs(params, profile)),
       });
       // 候选列表模式(list=true): 换菜弹窗数据源——顾客自选, 算法只排优先级不再替顾客拍板。
       // 2026-11-18 返回全量候选(曾按前12截断, 标签浏览场景下用户实点热菜只有12道不符合"全包含"预期);

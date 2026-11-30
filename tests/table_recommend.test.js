@@ -620,3 +620,73 @@ test('纯逻辑: 口味规格菜拆条后主料归一——一口脆虾球(原�
   assert.equal(tr.ingredientOf('一口脆虾球(芥末味)'), '虾');
   assert.equal(tr.ingredientOf('华山论剑(30年)'), null, '无食材关键词的规格名不误报主料');
 });
+
+test('reasonFor 偏好附注(2026-11-30): 菜品属性命中顾客明确偏好时追加半句; 不命中/不传/中性偏好零变化', () => {
+  const v = { key: 'home' };
+  const hot = mkDish(31, '辣子鸡', '传承陕菜', 48, '微辣', { saltiness: '适中', sweetness: '无味' });
+  const base = tr.reasonFor(hot, 'hot', v, 4);
+  assert.ok(base.length > 0, '应有基础话术');
+  assert.equal(tr.reasonFor(hot, 'hot', v, 4, undefined), base, '不传偏好 → 与改造前逐字一致');
+  assert.equal(tr.reasonFor(hot, 'hot', v, 4, { '辣度': '无' }), base, '中性偏好不追加');
+  assert.equal(tr.reasonFor(hot, 'hot', v, 4, { '辣度': '重辣' }), base, '偏好不命中不追加');
+  assert.equal(tr.reasonFor(hot, 'hot', v, 4, { '辣度': '微辣' }), base + '，辣度正是你要的微辣');
+  assert.equal(tr.reasonFor(hot, 'hot', v, 4, { '咸淡': '适中' }), base + '，咸淡适中正对口');
+  assert.equal(tr.reasonFor(hot, 'hot', v, 4, { '甜酸': '无味' }), base + '，不甜不酸正合口味');
+  assert.equal(
+    tr.reasonFor(hot, 'hot', v, 4, { '辣度': '微辣', '咸淡': '适中', '甜酸': '无味' }),
+    base + '，辣度正是你要的微辣',
+    '只取第一处命中, 保持一句话'
+  );
+  const mild = mkDish(32, '清炒时蔬', '传承陕菜', 30, '不辣');
+  assert.ok(tr.reasonFor(mild, 'hot', v, 4, { '辣度': '不辣' }).endsWith('，不辣正合你的口味'));
+  const sig = mkDish(33, '葫芦鸡', '招牌', 98, '不辣', { tags: ['招牌'] });
+  assert.ok(tr.reasonFor(sig, 'signature', v, 4, { '辣度': '不辣' }).endsWith('，不辣正合你的口味'), '招牌池同样追加');
+});
+
+test('buildTableSets: 透传 userPrefs 时命中偏好的菜带附注; 不透传时零变化', () => {
+  const NOTE = /(正合你的口味|正对口|合你的口味|合口味)$/;
+  const withPrefs = tr.buildTableSets({ pools: score(deepPools(), {}), partySize: 4, budgetPerPerson: 80, userPrefs: { '辣度': '微辣' } });
+  const reasons = withPrefs.flatMap((s) => s.dishes.map((d) => d.reason));
+  assert.ok(reasons.some((r) => /辣度正是你要的微辣$/.test(r)), '微辣菜应带辣度附注: ' + reasons.slice(0, 4).join(' | '));
+  assert.ok(
+    withPrefs
+      .flatMap((s) => s.dishes)
+      .every((d) => !NOTE.test(d.reason) || d.spiciness === '微辣'),
+    '带附注的必须是确实命中偏好的菜'
+  );
+  const plain = tr.buildTableSets({ pools: score(deepPools(), {}), partySize: 4, budgetPerPerson: 80 });
+  assert.ok(
+    plain.flatMap((s) => s.dishes.map((d) => d.reason)).every((r) => !NOTE.test(r)),
+    '不传偏好时不应出现任何附注'
+  );
+});
+
+test('API: 席面/换菜菜品 DTO 必带 description(起售量信息)——缺失会让顾客端按 ×1 加购、结账被起售量校验拒单(2026-11-30 修复)', async () => {
+  const r = await fetch(BASE + '/api/recommend/table', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ partySize: 4 }),
+  });
+  const d = await r.json();
+  assert.equal(d.success, true);
+  let checked = 0;
+  for (const s of d.sets) {
+    for (const x of s.dishes) {
+      assert.equal(typeof x.description, 'string', `${x.name} 的席面 DTO 应带 description 字段`);
+      checked++;
+    }
+  }
+  assert.ok(checked >= 10, '应检查到足够多的菜品, 实际 ' + checked);
+  // 换菜候选列表走同一个 DTO
+  const sw = await fetch(BASE + '/api/recommend/table/swap', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ partySize: 4, pool: 'staple', style: 'home', list: true }),
+  });
+  const sd = await sw.json();
+  assert.equal(sd.success, true, '换菜候选应成功');
+  assert.ok(sd.candidates.length > 0);
+  for (const c of sd.candidates) {
+    assert.equal(typeof c.description, 'string', `${c.name} 的候选 DTO 应带 description 字段`);
+  }
+});
