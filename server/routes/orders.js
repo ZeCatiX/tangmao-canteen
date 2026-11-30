@@ -1,7 +1,7 @@
 'use strict';
 // 唐猫庭院 · 点餐与反馈域(下单/加菜/订单状态/反馈提交与查询)——从 server.js 拆出(2026-10-13 可维护性改造4)
 // 含: 起售量校验/订单项重算/下单频度防刷(内存计数,定时清理已 unref)/估清库存联动(2026-11-02)
-const rateLimit = require('express-rate-limit');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const state = require('../state'); // 估清扣减后同步内存 dishData, 让 /api/dishes 立即反映剩余
 const { ensureStockDate } = require('../stock');
 
@@ -486,9 +486,13 @@ function register(app, deps) {
   // 订单存活校验(F3类收尾,2026-10-16): 前端会话绑定横幅/结算前自查,防对已完结订单宣称"正在加菜"
   // 授权与 /add 同口径(本人/管理员/同桌凭证);无权视同不存在(不泄露订单存在性)
   // 独立限流(30/分钟): 走 DB 查询,不宜被滥用
+  // 限流键修正(2026-11-30): 店内顾客连同一个 WiFi、共用一个出口 IP, 默认"按 IP 计数"等于整店共用一份额度——
+  // 满座时 30 桌各自每分钟查一次就到 30 的上限, 第 31 桌起全部 429、进度条卡住。
+  // 改为 IP+订单号: 每个订单独立额度; 轮换订单号刷请求的仍受全局限流(1000/15分钟/IP)兜底。
   const statusCheckLimiter = rateLimit({
     windowMs: 60000,
     max: 30,
+    keyGenerator: (req) => ipKeyGenerator(req.ip) + ':o' + ((req.params && req.params.id) || 'x'),
     message: { success: false, error: '请求过于频繁' },
   });
   app.get('/api/order/:id/status-check', statusCheckLimiter, softAuth, async (req, res) => {
@@ -565,6 +569,8 @@ function register(app, deps) {
   const serviceCallLimiter = rateLimit({
     windowMs: 60000,
     max: 10,
+    // 同上(2026-11-30): IP+桌号——每桌独立 10 次/分钟, 不再是"整店一分钟只能呼叫 10 次"
+    keyGenerator: (req) => ipKeyGenerator(req.ip) + ':t' + ((req.body && String(req.body.tableNumber || '').trim()) || 'x'),
     message: { success: false, error: '呼叫过于频繁，请稍等' },
   });
   app.post('/api/service-call', serviceCallLimiter, async (req, res) => {
