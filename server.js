@@ -591,6 +591,37 @@ ensureTokenBlacklistTable();
 // ═══════════════════════════════════════════════
 // 静态页面
 // ═══════════════════════════════════════════════
+// 存活探测(2026-11-30): 供拨测/守护脚本用。进程活着 ≠ 能营业——数据库挂了顾客照样点不了单,
+// 所以同时探 DB(SELECT 1, 2 秒超时)。DB 异常返回 503 让拨测报警, 而不是 200 掩盖故障。
+// 不进任何限流、不带业务数据, 可被高频探测。
+app.get('/health', async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  let dbOk = false;
+  let dbMs = null;
+  const t0 = Date.now();
+  try {
+    await Promise.race([
+      db.query('SELECT 1'),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 2000)),
+    ]);
+    dbOk = true;
+    dbMs = Date.now() - t0;
+  } catch (e) {
+    dbMs = Date.now() - t0;
+  }
+  const uptimeSec = Math.round(process.uptime());
+  const mem = process.memoryUsage();
+  res.status(dbOk ? 200 : 503).json({
+    success: dbOk,
+    status: dbOk ? 'ok' : 'degraded',
+    db: dbOk ? 'ok' : 'error',
+    dbMs,
+    uptimeSec,
+    memoryMB: Math.round(mem.rss / 1048576),
+    ts: new Date().toISOString(),
+  });
+});
+
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'index.html')));
 app.get('/admin', (req, res) => res.sendFile(path.join(__dirname, 'admin.html')));
 app.get('/kitchen', (req, res) => res.sendFile(path.join(__dirname, 'kitchen.html')));
