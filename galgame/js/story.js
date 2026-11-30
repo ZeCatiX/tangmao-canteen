@@ -67,7 +67,7 @@ const QUIZZES = {
 /* ---------- 预算挑战（真实菜单价格） ---------- */
 const BUDGET_GAME = {
   title: "看板猫的突击考题",
-  intro: "同学又拉了两个人来，预算一分没涨。{name}，这一桌你来配——至少七道，荤素汤都要有，三百块以内！",
+  intro: "同学又拉了两个人来。看板猫把钱包按住，只批三百块。{name}，这一桌你来配——至少七道，荤素汤都要有！",
   limit: 300, minCount: 7,
   need: [{ tag: "荤", min: 2 }, { tag: "素", min: 1 }, { tag: "汤", min: 1 }],
   candidates: [
@@ -96,7 +96,7 @@ const BUDGET_GAME = {
   },
 };
 
-/* ---------- 一桌菜方案（真实菜单价格，实时合计，保证不超预算） ---------- */
+/* ---------- 一桌菜方案（真实菜单价格，实时合计，如实标注是否在预算内） ---------- */
 function planRow(item) { return '<span class="plan-pill">' + item[0] + " " + item[1] + "元</span>"; }
 function planHtml(ppl, budget) {
   const rice = ["五常大米饭", 3], tea = ["酸梅汤", 8];
@@ -115,7 +115,9 @@ function planHtml(ppl, budget) {
     sum += rice[1] * ppl + tea[1] * ppl;
     rows += planRow([rice[0] + "×" + ppl, rice[1] * ppl]) + planRow([tea[0] + "×" + ppl, tea[1] * ppl]);
     html += "<h3>" + p.name + "<span style='float:right;font-size:12px;color:#f3e6c899'>" + p.note + "</span></h3>" +
-      '<div class="plan-row">' + rows + '</div><div class="plan-total">合计 ' + sum + " 元（预算内 ✔）</div>";
+      // 是否在预算内按实际合计判断：方案二、三在 300 元档本来就超，不能一律盖"预算内"的章
+      '<div class="plan-row">' + rows + '</div><div class="plan-total' + (sum <= budget ? "" : " over") + '">合计 ' + sum + " 元" +
+      (sum <= budget ? "（预算内 ✔）" : "（超出预算 " + (sum - budget) + " 元）") + "</div>";
   }
   html += "<p style='margin-top:10px;font-size:13px;color:#f3e6c8aa'>※ 三套方案任选，可单道更换。</p>";
   return html;
@@ -134,7 +136,7 @@ function profileHtml(spice) {
 function promoHtml() {
   return (
     '<div style="display:flex;gap:12px;align-items:center;margin:2px 0 10px">' +
-    '<img src="images/chara_smile.webp?v=251027f" alt="唐猫" style="width:74px;height:74px;object-fit:cover;object-position:top;border-radius:50%;border:2px solid rgba(217,178,106,.5);flex:none">' +
+    '<img src="images/chara_smile.webp?v=251027j" alt="唐猫" style="width:74px;height:74px;object-fit:cover;object-position:top;border-radius:50%;border:2px solid rgba(217,178,106,.5);flex:none">' +
     '<div style="flex:1;background:rgba(217,178,106,.10);border:1px solid rgba(217,178,106,.35);border-radius:12px;padding:10px 12px;line-height:1.7">「客人要走了吗……走之前，本喵再啰嗦几句。这家店你逛了一晚上，但有几件事，得本喵亲口说才算数。」</div>' +
     '</div>' +
     '<h3>🏮 这家店</h3>' +
@@ -272,7 +274,7 @@ const SCRIPT = [
   { t: "jump", id: "ch1_quiz" },
 
   { t: "label", id: "ch1_quiz" },
-  { t: "cg", src: "images/cg_tea.jpg", caption: "等菜的空当，先上一盏迎客茶。热气腾起来，话匣子就打开了。" },
+  { t: "cg", src: "images/cg_tea.jpg", focus: 47, caption: "等菜的空当，先上一盏迎客茶。热气腾起来，话匣子就打开了。" },
   { t: "say", who: "唐猫", expr: "smug", text: "「菜下锅要等一会儿。趁这个空——本喵考考你，看看你刚才有没有认真听课！」" },
   { t: "quiz", id: "round1" },
   { t: "say", who: "唐猫", expr: "normal", text: "「好了好了，考完了。接下来是正事——陕西的辣，是『香辣』，不是川渝的麻辣。」" },
@@ -417,7 +419,7 @@ const SCRIPT = [
   { t: "say", who: "同学", text: "「兄弟等等！！我们部门两个同事也听说了，非要跟——人多了俩，钱还是那些哈，你看着办🤪」" },
   { t: "say", who: "me", text: "「……预算不变，人多了两张嘴。唐猫，救命。」" },
   { t: "say", who: "唐猫", expr: "smug", text: "「嘿嘿，机会来了。这一桌，本喵不帮你——你自己配！」" },
-  { t: "say", who: "唐猫", expr: "excited", text: "「规则听好：三百块以内，至少七道，荤素汤都要有。看板猫的突击考题，开始！」" },
+  { t: "say", who: "唐猫", expr: "excited", text: "「规则听好——钱包先收起来，本喵只批三百块。就这三百，至少七道，荤素汤都要有。看板猫的突击考题，开始！」" },
   { t: "budget" },
   { t: "say", who: "唐猫", expr: "smile", text: "「嚯——比本喵想的有模有样。这一晚，你在同学群里的名声，稳了。」" },
 
@@ -776,12 +778,12 @@ const SCRIPT = [
   { t: "say", who: "narr", text: "她在你对面坐下，灯笼的光落在她的猫耳上，暖暖的一圈金边。" },
   { t: "say", who: "唐猫", expr: "soft", text: "「这店刚开张那年，也是一个这样的雨夜。一只浑身湿透的小白猫，蜷在这道门槛底下，抖得像片叶子。」" },
   { t: "say", who: "唐猫", text: "「掌柜打烊时差点踩到它。他把它抱进后厨，用擦蒸笼的布巾裹着，喂了半碗鱼汤。」" },
-  { t: "say", who: "唐猫", expr: "smile", text: "「第二天它没走。第三天也没走。赖了整整一个星期，掌柜认输了——他说：『既然赖着不走，这家店以后就叫你的名字吧。』" },
+  { t: "say", who: "唐猫", expr: "smile", text: "「第二天它没走。第三天也没走。赖了整整一个星期，掌柜认输了——他说：『既然赖着不走，这家店以后就叫你的名字吧。』」" },
   { t: "say", who: "narr", text: "雨声哗哗地落。你想起第一天进门时，她说的那句——『白天是猫，晚上是勤快的店小二』。" },
   { t: "say", who: "唐猫", expr: "shy", text: "「……对，就是你想的那样。白天是猫，打盹、晒太阳、装作普通猫。晚上呢，就变成人，端盘子、上茶、背菜单。」" },
   { t: "say", who: "narr", text: "你忽然想起昨天窗台上那只打盹的白猫，和它爪边那只一模一样的红绳铃铛。" },
   { t: "say", who: "唐猫", expr: "smile", text: "「那是小唐啦，本喵的……嗯，同乡。店里的猫，都系一样的铃铛。」" },
-  { t: "cg", src: "images/cg_cat2.jpg", caption: "小唐抬头看她，她低头看小唐。两个系铃铛的，谁也不说话。" },
+  { t: "cg", src: "images/cg_cat2.jpg", focus: 52, caption: "小唐抬头看她，她低头看小唐。两个系铃铛的，谁也不说话。" },
   { t: "say", who: "唐猫", expr: "soft", text: "「掌柜定的规矩——系上铃铛，客人就知道，它是这院子的人。」" },
   { t: "say", who: "me", text: "（都是这院子的人……啊，原来是这样。）" },
   { t: "say", who: "唐猫", expr: "sad", text: "「第一次端盘子的时候，本喵打翻了一整碗酸梅汤，吓得三天不敢变人……客人倒没生气，还笑着说『这猫成精了』。」" },
@@ -791,7 +793,7 @@ const SCRIPT = [
   /* --- 破防：送走的客人 --- */
   { t: "say", who: "narr", text: "她讲完了。雨声填满沉默，像替谁把没说完的话咽了回去。" },
   { t: "say", who: "narr", text: "她没起身，抱着膝盖坐到檐下的石阶上，看着雨——然后忽然说了一句和故事无关的话。" },
-  { t: "cg", src: "images/cg_rain.jpg", caption: "雨声填满沉默。灯笼的光落在她垂下的猫耳上。" },
+  { t: "cg", src: "images/cg_rain.jpg", focus: 25, caption: "雨声填满沉默。灯笼的光落在她垂下的猫耳上。" },
   { t: "say", who: "唐猫", expr: "sad", text: "「……说起来。上周三，李叔搬去上海了。带孙子。」" },
   { t: "say", who: "唐猫", expr: "sad", text: "「打开张那年起——周三，靠窗第二桌，中辣，八宝茶多一颗桂圆。本喵记到今天。」" },
   { t: "say", who: "唐猫", expr: "sad", text: "「他走的时候说：『猫猫，以后少来咧。』——是『少来』哦，不是『不来』。可本喵知道……那是一样的意思。」" },
@@ -856,7 +858,7 @@ const SCRIPT = [
   { t: "say", who: "me", text: "「物归原主。顺便，谢谢你领我进门。」" },
   { t: "say", who: "唐猫", expr: "cry", text: "「……呜。笨蛋。捡到了就自己收着嘛，还回来干嘛啦……」" },
   { t: "say", who: "narr", text: "她却没有接。她解开红绳，绕过你的手腕，打了一个稳稳的结。" },
-  { t: "cg", src: "images/cg_bell.jpg", caption: "红绳绕过你的手腕，铃铛在灯笼下轻轻晃。" },
+  { t: "cg", src: "images/cg_bell.jpg", focus: 70, caption: "红绳绕过你的手腕，铃铛在灯笼下轻轻晃。" },
   { t: "say", who: "唐猫", expr: "soft", text: "「这样，你走到哪儿，本喵都听得见。」" },
   { t: "say", who: "narr", text: "都是这院子的人——你低头看着腕上的结，忽然懂了雨夜里她说的那句话。" },
   { t: "dim", on: false },
@@ -878,7 +880,7 @@ const SCRIPT = [
   { t: "say", who: "narr", text: "雨停在后半夜。云一散，大雁塔的方向升起了烟花——不知道是谁家的喜事，赶得这样巧。" },
   { t: "say", who: "唐猫", expr: "excited", text: "「哇——{name}快看！烟花！本喵在这院子这么久，看过的烟花，两只爪子数得过来！」" },
   { t: "say", who: "narr", text: "她跳上门边的石凳，猫耳竖得笔直。烟花的光一明一灭，落在她眼睛里。" },
-  { t: "cg", src: "images/cg_fire.jpg", caption: "在这里这么久，她看过的烟花，两只爪子数得过来。" },
+  { t: "cg", src: "images/cg_fire.jpg", focus: 58, caption: "在这里这么久，她看过的烟花，两只爪子数得过来。" },
   { t: "say", who: "唐猫", expr: "soft", text: "「……明天，你就要走了吧。旅途还长，长安只是其中一站。」" },
   { t: "say", who: "me", text: "「嗯。」" },
   { t: "say", who: "narr", text: "她点点头。这一次，她没有再问「下次」——第一夜巷口问过的问题，她似乎已经有了自己的答案。" },

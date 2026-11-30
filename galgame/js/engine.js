@@ -19,6 +19,8 @@
 
   /* ---------- 工具 ---------- */
   function fmt(text) { return String(text).replace(/{name}/g, state.name); }
+  // 拼进 innerHTML 的文本用这个：玩家名字先转义。fmt 的结果只准交给 textContent，或再过一遍 esc
+  function fmtHtml(text) { return String(text).replace(/{name}/g, () => esc(state.name)); }
   function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
   function save() {
     try { localStorage.setItem(SAVE_KEY, JSON.stringify({ i: state.i, aff: state.aff, flags: state.flags, name: state.name, chapter: state.chapter })); } catch (e) { /* 隐身模式无 localStorage */ }
@@ -49,7 +51,7 @@
       $("#sprites").appendChild(el);
     }
     if (who === "catgirl") el.innerHTML = ART.catGirl(expr || "normal");
-    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027f" alt="唐猫（白猫）" draggable="false">';
+    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027j" alt="唐猫（白猫）" draggable="false">';
     el.style.width = "clamp(220px, 60vmin, 400px)";
     requestAnimationFrame(() => { el.className = "sprite pos-" + (pos || "center") + " breathe"; });
   }
@@ -211,7 +213,7 @@
     else if (spec.dynamic === "profile") html = STORY.profileHtml(spec.spice);
     else if (spec.dynamic === "promo") html = STORY.promoHtml();
     else html = spec.html || "";
-    html = fmt(html);
+    html = fmtHtml(html);
     openOverlay(html + '<button class="oc-close">继续</button>', () => next());
   }
 
@@ -260,7 +262,7 @@
       openOverlay(
         '<div class="quiz-card"><h2>成绩 · ' + score + " / " + total + '</h2>' +
         '<p style="text-align:center;color:#f0d49a;letter-spacing:2px;margin:10px 0">' + (tier ? tier.title : "") + '</p>' +
-        '<p>' + (tier ? fmt(tier.text) : "") + '</p>' +
+        '<p>' + (tier ? fmtHtml(tier.text) : "") + '</p>' +
         '<button class="oc-close">继续</button></div>',
         () => next()
       );
@@ -373,19 +375,35 @@
     const ov = $("#overlay");
     let done = false;
     // CG 是整屏演出，没有露出的遮罩可点：全屏任意位置点击都继续。只结算一次，
-    // 避免同一下击既触发卡片上的点击又冒泡到遮罩。
+    // 避免同一次点击既触发卡片上的点击又冒泡到遮罩。
     const advance = () => { if (done) return; done = true; AudioSys.sfx("click"); closeOverlay(() => next()); };
+    // focus：横向焦点（object-position 的 x 百分比）。竖屏会裁掉横图的左右两侧，
+    // 左右分开的构图用它保住主体；越界值夹回 0~100，免得图片被推出画面露出底色。
+    let focus = 50;
+    if (typeof cmd.focus === "number" && isFinite(cmd.focus)) focus = Math.max(0, Math.min(100, cmd.focus));
     openOverlay(
-      '<div class="cg-stage">' +
-      '<img src="' + esc(cmd.src) + '" alt="">' +
+      '<div class="cg-stage" tabindex="0" role="button" aria-label="继续">' +
+      '<img src="' + esc(cmd.src) + '" alt="" style="object-position:' + focus + '% 32%">' +
       (cmd.caption ? '<div class="cg-caption">' + esc(fmt(cmd.caption)) + '</div>' : "") +
-      '<div class="cg-next">点击继续 ▾</div>' +
+      '<div class="cg-next">点击或回车继续 ▾</div>' +
       '</div>',
       () => next()
     );
     ov.classList.add("cg");
     // openOverlay 只在点中遮罩本身时关闭；全屏 CG 下改为整屏可点
     ov.onclick = advance;
+    // 键盘也能继续：文档级的空格/回车监听在弹层打开时不响应，所以由 CG 自己接管
+    const stage = ov.querySelector(".cg-stage");
+    if (stage) {
+      stage.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " " || e.code === "Space") {
+          // 必须拦截冒泡：文档级也有空格/回车监听，弹层一关它就会接着再处理一次
+          // （跳过下一句的打字动画；CG 后面不是台词时还会多推进一步）
+          e.preventDefault(); e.stopPropagation(); advance();
+        }
+      });
+      try { stage.focus(); } catch (e) {}
+    }
   }
 
   /* ---------- 选项 ---------- */
@@ -507,8 +525,8 @@
   // wide=true 用于横版剧情CG：格子更宽，一排少放几张，画面看得清
   function galGrid(items, wide) {
     return '<div class="gal-grid' + (wide ? " is-cg" : "") + '">' + items.map(g =>
-      '<figure class="gal-item" data-src="' + g.src + '?v=251027f" data-cap="' + g.cap + '">' +
-      '<img src="' + g.src + '?v=251027f" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
+      '<figure class="gal-item" data-src="' + g.src + '?v=251027j" data-cap="' + g.cap + '">' +
+      '<img src="' + g.src + '?v=251027j" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
     ).join("") + '</div>';
   }
   function showGallery() {
@@ -618,7 +636,7 @@
 
   /* ---------- 启动 ---------- */
   function boot() {
-    window.__GALGAME_VER = "251027f";
+    window.__GALGAME_VER = "251027j";
     $("#title-bg").innerHTML = ART.titleBg();
     bind();
     refreshTitle();
