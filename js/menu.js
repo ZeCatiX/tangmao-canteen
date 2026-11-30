@@ -664,7 +664,7 @@ function renderMenuTable() {
       (d.is_sold_out === true && !d._variants ? ' style="opacity:0.6;"' : '') +
       '>' +
       imgUrl +
-      '<div class="dish-card-body"><h6 style="font-family:Noto Serif SC,serif;font-weight:600;margin:8px 0 4px;cursor:pointer;" onclick="showDishDetail(' +
+      '<div class="dish-card-body"><h3 style="font-family:Noto Serif SC,serif;font-weight:600;font-size:1rem;margin:8px 0 4px;cursor:pointer;" onclick="showDishDetail(' +
       d.id +
       ')" title="查看详情">' +
       (d.is_sold_out === true && !d._variants

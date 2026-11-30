@@ -536,7 +536,7 @@ function displayRecommendations() {
     '</strong>' +
     modeShow +
     (menuLang === 'en' ? '' : ' ' + desc) +
-    '</p></div><div class="mb-4"><h4 class="text-danger">为您推荐</h4><div class="list-group" id="dish-list"></div></div><div class="mt-3 p-3 rounded-3" style="background:linear-gradient(135deg,#fdf6f0,#f5ebe0);border:1px solid rgba(201,169,110,0.2);"><div class="row g-2 align-items-center"><div class="col-md-6"><div class="d-flex align-items-center justify-content-between"><div><span style="font-size:1.5rem;">🍚</span> <strong>' +
+    '</p></div><div class="mb-4"><h3 class="text-danger" style="font-size:calc(1.275rem + 0.3vw);">为您推荐</h3><div class="list-group" id="dish-list"></div></div><div class="mt-3 p-3 rounded-3" style="background:linear-gradient(135deg,#fdf6f0,#f5ebe0);border:1px solid rgba(201,169,110,0.2);"><div class="row g-2 align-items-center"><div class="col-md-6"><div class="d-flex align-items-center justify-content-between"><div><span style="font-size:1.5rem;">🍚</span> <strong>' +
     (menuLang === 'en' ? 'Wuchang Steamed Rice' : '五常大米饭') +
     '</strong> <small style="color:var(--text-light);">' +
     (menuLang === 'en' ? '¥3/bowl' : '3元/碗') +
@@ -645,7 +645,7 @@ function displayRecommendations() {
     dl.innerHTML +=
       '<div class="list-group-item ' +
       blindBoxClass +
-      '"><div class="dish-info"><div class="dish-details flex-grow-1"><h5>' +
+      '"><div class="dish-info"><div class="dish-details flex-grow-1"><h4>' +
       (i + 1) +
       '. ' +
       tagBadges +
@@ -1168,7 +1168,12 @@ function renderTableSets() {
           '<div class="card mb-4 shadow-sm table-set-card" style="border:1px solid rgba(201,169,110,0.35);background:var(--cream);">' +
           '<div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2" style="border:none;">' +
           '<div class="d-flex align-items-center flex-wrap gap-2">' +
-          '<span class="badge tang-tag" style="background:' +
+          // 徽章字色(2026-11-30 a11y): 金色底(家常版)配浅色字对比度不足(Lighthouse color-contrast)。
+          // 必须用类而不是内联 color: 深色模式有一条规则把内联深色字翻成浅色([style*="color:#1a0f0a"] !important),
+          // 内联写深色在深色主题下必然失效。字色定义见 styles.css .tang-tag-dark
+          '<span class="badge tang-tag' +
+          (s.style === '家常版' ? ' tang-tag-dark' : '') +
+          '" style="background:' +
           color +
           ';font-size:0.85rem;">' +
           (menuLang === 'en'
