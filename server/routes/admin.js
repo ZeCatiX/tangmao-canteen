@@ -722,21 +722,26 @@ function register(app, deps) {
         logger.warn('读取当前模型指标失败: ' + (e?.message || String(e)));
       }
       // 备份模型
+      // 诚实性修正(2026-11-30): 备份文件没有随档保存训练指标, 文件 mtime 也不是训练时间(多份备份
+      // 同一时刻拷贝, mtime 完全相同)。此前给备份编假版本号(1.1~1.4, 号比当前 1.0 还大却是更旧的
+      // 8 月备份)、把 mtime 当"训练时间"、指标填 0 —— 管理端看起来像"训练过但 R²=0"。
+      // 改为: 版本=备份 N、训练时间/指标=未知(null), mtime 单独作为文件时间透出。
       if (fs.existsSync(backupDir)) {
         const files = fs
           .readdirSync(backupDir)
           .filter((f) => f.endsWith('.pkl'))
           .sort()
           .reverse();
-        files.forEach((f) => {
+        files.forEach((f, i) => {
           const stat = fs.statSync(path.join(backupDir, f));
-          // 尝试读取备份对应的指标
-          const backupMetrics = { r2: 0, feedbackCount: 0 };
           history.push({
-            version: '1.' + history.length,
-            trainedAt: stat.mtime.toISOString(),
-            r2: backupMetrics.r2,
-            feedbackCount: backupMetrics.feedbackCount,
+            version: '备份 ' + (i + 1),
+            label: '备份 ' + (i + 1),
+            isBackup: true,
+            trainedAt: null,
+            fileTime: stat.mtime.toISOString(),
+            r2: null,
+            feedbackCount: null,
             isCurrent: false,
             file: f,
             sizeKB: (stat.size / 1024).toFixed(1),
@@ -1029,15 +1034,18 @@ function register(app, deps) {
           .slice(0, 5);
         files.forEach((f, i) => {
           const stat = fs.statSync(path.join(backupDir, f));
+          // 同 model-history 的诚实性修正: 备份的指标/训练时间未知(null), 不以 0 与 mtime 冒充
           versions.push({
             label: '备份 ' + (i + 1),
-            version: '1.' + (i + 1),
-            trainedAt: stat.mtime.toISOString(),
-            r2: 0,
-            mse: 0,
-            rmse: 0,
-            mae: 0,
-            feedbackCount: 0,
+            version: '备份 ' + (i + 1),
+            isBackup: true,
+            trainedAt: null,
+            fileTime: stat.mtime.toISOString(),
+            r2: null,
+            mse: null,
+            rmse: null,
+            mae: null,
+            feedbackCount: null,
             isCurrent: false,
             file: f,
             sizeKB: (stat.size / 1024).toFixed(1),
