@@ -679,11 +679,41 @@ const s_navMap = {
   'profile-section': 'nav-profile',
 };
 
+// 登录门槛(2026-11-30 登录摩擦修复): 游客点"登录才可用"的功能(收藏/拉黑/个人中心/上次推荐)时,
+// 此前只弹一句"请先登录"就断头——用户得自己去找登录入口。现在带原因直接送到登录页, 记住
+// "登录后要继续做的事"与"来自哪页", 登录成功自动续上; 放弃登录则回到来路页。
+var _afterLogin = null; // 登录成功后要继续的动作(function)
+var _loginFromSection = null; // 触发登录时所在的页面 id(登录后/放弃时回去)
+function requireLogin(reason, afterLogin) {
+  if (currentUser && currentUser !== 'guest') {
+    return true;
+  }
+  const cur = document.querySelector('.section.active');
+  // 来路页就是登录/注册页时(如从注册页返回登录页)不能把登录页当来路, 否则放弃时会原地打转
+  _loginFromSection = cur && cur.id !== 'login-section' && cur.id !== 'register-section' ? cur.id : window._prevSection || 'home-section';
+  _afterLogin = typeof afterLogin === 'function' ? afterLogin : null;
+  showToast(reason || L('请先登录', 'Please sign in first'));
+  showSection('login-section');
+  return false;
+}
+// 放弃登录(点了"先不登录"): 回到来路页并丢弃待续动作
+function cancelPendingLogin() {
+  const from = _loginFromSection;
+  _afterLogin = null;
+  _loginFromSection = null;
+  showSection(from || 'home-section');
+}
+
 function showSection(sectionId, skipScroll, skipPush) {
   const el = document.getElementById(sectionId);
   if (!el) {
     console.warn('showSection: 未找到元素', sectionId);
     return;
+  }
+  // 离开登录/注册页去别处 = 放弃登录, 丢弃待续动作(登录成功的续接路径会先清空再跳转, 不受影响)
+  if (_afterLogin && sectionId !== 'login-section' && sectionId !== 'register-section') {
+    _afterLogin = null;
+    _loginFromSection = null;
   }
   // 记录上一页（关闭购物车时返回）
   const cur = document.querySelector('.section.active');
@@ -1166,24 +1196,39 @@ function login() {
           users[i].preferences = d.user.preferences;
         }
       }
-      saveUsers(users);
-      showMessage(L('登录成功', 'Signed in'), L('欢迎回来，' + u + '！', 'Welcome back, ' + u + '!'), function () {
-        updateNavAuthState();
-        // 登录后重查首页两个"上次"按钮（页面加载时可能是游客态被隐藏）
-        if (window.updateHomeButtons) {
-          window.updateHomeButtons();
-        }
-        // 登录成功即拉常客欢迎卡(2026-11-11: 此前只页面加载时拉一次, 登录后需刷新才见)
-        if (typeof window.refreshWelcomeCard === 'function') {
-          window.refreshWelcomeCard();
-        }
-        // 登录落点(2026-11-12 体验打磨): 已填过口味档案的老用户回首页直接点餐, 新用户才进偏好引导
-        const hasPrefs = d.user?.preferences && Object.keys(d.user.preferences).length > 0;
-        showSection(hasPrefs ? 'home-section' : 'preference-section');
-        if (d.user?.preferences) {
-          loadUserPreferences(d.user.preferences);
-        }
-      });
+        saveUsers(users);
+        // 待续动作(游客点收藏/个人中心等被送到登录页): 登录成功先取走并清空, 再回来路页续上
+        const pendingAfterLogin = _afterLogin;
+        const loginFrom = _loginFromSection;
+        _afterLogin = null;
+        _loginFromSection = null;
+        showMessage(L('登录成功', 'Signed in'), L('欢迎回来，' + u + '！', 'Welcome back, ' + u + '!'), function () {
+          updateNavAuthState();
+          // 登录后重查首页两个"上次"按钮（页面加载时可能是游客态被隐藏）
+          if (window.updateHomeButtons) {
+            window.updateHomeButtons();
+          }
+          // 登录成功即拉常客欢迎卡(2026-11-11: 此前只页面加载时拉一次, 登录后需刷新才见)
+          if (typeof window.refreshWelcomeCard === 'function') {
+            window.refreshWelcomeCard();
+          }
+          if (d.user?.preferences) {
+            loadUserPreferences(d.user.preferences);
+          }
+          if (pendingAfterLogin) {
+            // 有待续动作: 回到来路页再执行(如把刚才会员想收藏的那道菜收藏上)
+            showSection(loginFrom || 'home-section');
+            try {
+              pendingAfterLogin();
+            } catch (e) {
+              console.warn('登录后续接动作失败:', e);
+            }
+            return;
+          }
+          // 登录落点(2026-11-12 体验打磨): 已填过口味档案的老用户回首页直接点餐, 新用户才进偏好引导
+          const hasPrefs = d.user?.preferences && Object.keys(d.user.preferences).length > 0;
+          showSection(hasPrefs ? 'home-section' : 'preference-section');
+        });
       updateNavAuthState();
     })
     .catch(() => {
@@ -2039,8 +2084,8 @@ function loadMyOrders() {
     });
 }
 function showProfile() {
-  if (!currentUser || currentUser === 'guest') {
-    showToast('请先登录');
+  // 游客: 带原因送到登录页, 登录成功自动续上(此前只弹"请先登录"就断头)
+  if (!requireLogin(L('登录后可查看个人中心与历史订单', 'Sign in to view your profile'), showProfile)) {
     return;
   }
   const user = getUserData(currentUser);
@@ -2332,8 +2377,7 @@ function cancelBlacklist() {
   setTimeout(showProfile, 1000);
 }
 function addToFavorites(dishId) {
-  if (!currentUser || currentUser === 'guest') {
-    showToast('请先登录');
+  if (!requireLogin(L('登录后可收藏菜品', 'Sign in to save favorites'), function () { addToFavorites(dishId); })) {
     return;
   }
   const user = getUserData(currentUser);
@@ -2369,8 +2413,7 @@ function addToFavorites(dishId) {
   displayRecommendations();
 }
 function addToBlacklist(dishId) {
-  if (!currentUser || currentUser === 'guest') {
-    showToast('请先登录');
+  if (!requireLogin(L('登录后可标记不喜欢的菜，推荐会自动避开', 'Sign in to hide dishes you dislike'), function () { addToBlacklist(dishId); })) {
     return;
   }
   const user = getUserData(currentUser);

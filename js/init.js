@@ -565,7 +565,14 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     showSection('preference-section');
   });
-  click('back-to-home', () => showSection('home-section'));
+  // 登录页"先不登录": 有来路页(因收藏/个人中心等被送来登录)就回去, 否则回首页
+  click('back-to-home', () => {
+    if (typeof cancelPendingLogin === 'function') {
+      cancelPendingLogin();
+    } else {
+      showSection('home-section');
+    }
+  });
   click('back-to-home-from-register', () => showSection('home-section'));
   click('back-from-about', () => showSection('home-section'));
   click('back-from-dataset', () => showSection('home-section'));
@@ -1312,12 +1319,7 @@ document.addEventListener('DOMContentLoaded', function () {
     window.syncTableConfirmState();
   })();
   updateTableStatusCard();
-  click('view-cached-btn', () => {
-    // 游客不支持查看上次推荐
-    if (!currentUser || currentUser === 'guest') {
-      showToast('登录后才能查看上次推荐');
-      return;
-    }
+  function viewCachedRecommendations() {
     try {
       const cached = localStorage.getItem('cachedRecommendations_' + currentUser);
       const mode = localStorage.getItem('cachedRecMode_' + currentUser) || '本地推荐';
@@ -1335,6 +1337,13 @@ document.addEventListener('DOMContentLoaded', function () {
     } catch (e) {
       showMessage('提示', '读取推荐记录失败');
     }
+  }
+  click('view-cached-btn', () => {
+    // 游客: 带原因送到登录页, 登录成功自动续上(2026-11-30, 此前只弹提示就断头)
+    if (!requireLogin(L('登录后可查看上次的推荐', 'Sign in to see your last recommendations'), viewCachedRecommendations)) {
+      return;
+    }
+    viewCachedRecommendations();
   });
   // 初始化已点过列表
   if (!localStorage.getItem('orderedDishes')) {
