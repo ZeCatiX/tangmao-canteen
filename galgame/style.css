@@ -236,6 +236,10 @@ button { font-family: var(--font-cn); cursor: pointer; }
   background: rgba(140,31,40,.28); border: 1px solid rgba(217,178,106,.5);
   border-radius: 999px; padding: 3px 13px; font-size: 13.5px; color: var(--paper);
 }
+/* 方案标题行：名称与说明左右分布；窄屏放不下时说明自动换到下一行。
+   原先用 float:right，手机上会叠在标题上，还会溢出标题框、把下面的菜品标签挤成 55px 宽的竖条 */
+.plan-h { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+.plan-note { font-size: 12px; color: rgba(243,230,200,.6); letter-spacing: .5px; }
 .plan-total { color: var(--tang-gold-bright); font-size: 15px; text-align: right; margin-top: 6px; letter-spacing: 1px; }
 /* 超出预算的方案：合计偏红，和"预算内"一眼区分 */
 .plan-total.over { color: #f2a0a0; }
@@ -458,6 +462,9 @@ button { font-family: var(--font-cn); cursor: pointer; }
 .bg-actions { display: flex; justify-content: center; gap: 14px; margin-top: 14px; }
 .bg-actions .oc-close { margin: 0; }
 .bg-actions button[disabled] { opacity: .35; cursor: default; }
+/* 小游戏底部两个按钮：通用按钮的左右内边距有 34px，手机上会把"全部重选"拆成两行 */
+#overlay-card .budget-card .bg-actions { gap: 10px; flex-wrap: wrap; }
+#overlay-card .budget-card .bg-actions .oc-close { padding: 8px 16px; white-space: nowrap; }
 
 /* ---------- 演出：聚光压暗 ---------- */
 #stage.spotlight .bg-layer { filter: brightness(.38) saturate(.7); }
@@ -554,4 +561,18 @@ button { font-family: var(--font-cn); cursor: pointer; }
 /* 触屏设备上顶栏按钮加高（原高约 27px，手指不易点准）；鼠标设备保持原样 */
 @media (pointer: coarse) {
   #controls button { padding: 8px 12px; }
+}
+
+/* ---------- 顶栏在窄屏下 ---------- */
+/* 按钮文字永不折行；章节名单行显示，窄到放不下时以省略号收尾。
+   原先两者都会折成两行——320 宽的屏幕上按钮文字被拆成竖排的"自/动"，顶栏被撑高 */
+#controls { flex: none; }
+#controls button { white-space: nowrap; }
+#chapter-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 极窄屏（359px 及以下）整体收紧 */
+@media (max-width: 359px) {
+  #topbar { padding-left: 10px; padding-right: 10px; }
+  #chapter-name { font-size: 13px; letter-spacing: 1px; }
+  #controls { gap: 5px; }
+  #controls button { padding: 6px 8px; }
 }
