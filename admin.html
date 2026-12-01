@@ -719,7 +719,7 @@
               <tr><td><span class="badge bg-success">GET</span></td><td>/api/orders</td><td>?status=（身份取自JWT，管理员可加&amp;userId=）</td><td>{success, orders[]}</td></tr>
               <tr><td><span class="badge bg-warning">POST</span></td><td>/api/order/:id/add</td><td>{items[]}</td><td>{success, orderId}</td></tr>
               <tr><td><span class="badge bg-primary">PATCH</span></td><td>/api/order/:id/table</td><td>{tableNumber}</td><td>{success, orderId, tableNumber}</td></tr>
-              <tr><td><span class="badge bg-primary">PUT</span></td><td>/api/orders/:id/status</td><td>{status}</td><td>{success}</td></tr>
+              <tr><td><span class="badge bg-primary">PUT</span></td><td>/api/orders/:id/status</td><td>{status}<br><small class="text-muted">仅管理员(厨房出餐用)</small></td><td>{success}</td></tr>
               <tr><td><span class="badge bg-success">GET</span></td><td>/api/feedback</td><td>（需登录）</td><td>{success, feedbacks[]}</td></tr>
             </tbody>
           </table>

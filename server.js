@@ -636,9 +636,14 @@ app.get('/api/announcement', (req, res) => {
     announcement: { text: first ? first.text : '', active: items.length > 0, updatedAt: first ? first.updatedAt : null },
   });
 });
-app.get('/api/dishes', (req, res) => {
-  // 估清日切懒挂点: 隔天首个菜单请求自动复位昨日售罄(DB+内存), 无需重启/定时任务
-  ensureStockDate(db, state, logger);
+// 日切必须 await(2026-12-01 修复): 此前未 await, 跨天首个菜单请求会在日切完成前就把昨天的售罄态发出去,
+// 而顾客端会把这份 dishData 落本地缓存——昨天的售罄菜今天就一直显示售罄。日切自身不抛异常, 这里再兜一层。
+app.get('/api/dishes', async (req, res) => {
+  try {
+    await ensureStockDate(db, state, logger);
+  } catch (e) {
+    logger.warn('估清日切失败(菜单照常返回): ' + (e && e.message));
+  }
   res.json({ success: true, dishes: state.dishData });
 });
 app.get('/api/dishes/:id', (req, res) => {
