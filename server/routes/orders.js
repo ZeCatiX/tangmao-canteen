@@ -2,6 +2,19 @@
 // 唐猫庭院 · 点餐与反馈域(下单/加菜/订单状态/反馈提交与查询)——从 server.js 拆出(2026-10-13 可维护性改造4)
 // 含: 起售量校验/订单项重算/下单频度防刷(内存计数,定时清理已 unref)/估清库存联动(2026-11-02)
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
+
+// 桌号严格校验(2026-12-01 修复): 只认 1-30 的纯整数写法或'打包'。此前用 parseInt('1.5')=1 放行, '1.5' 这种桌号会入库
+function isValidTableNo(t) {
+  const v = String(t == null ? '' : t).trim();
+  if (v === '打包') return true;
+  if (!/^[0-9]{1,2}$/.test(v)) return false;
+  const n = parseInt(v, 10);
+  return n >= 1 && n <= 30;
+}
+
+// 加菜防重(2026-12-01 修复): 连点/弱网重发会让同一批菜进两份(实测连发两次同一道菜进了 2 份)。
+// 同一订单 + 同一批菜 10 秒内只生效一次(进程内缓存, 单实例部署足够)。
+const addDedupe = new Map(); // key -> 过期时间戳
 const state = require('../state'); // 估清扣减后同步内存 dishData, 让 /api/dishes 立即反映剩余
 const { ensureStockDate } = require('../stock');
 
@@ -113,6 +126,37 @@ function register(app, deps) {
     return { err: null, applied };
   }
 
+  // 回补(2026-12-01 修复): 取消订单时把估清菜的 sold_today 减回去。此前 sold_today 只加不减——
+  // 一桌点了最后几份后取消, 这道菜就一直售罄到日切。调用方必须保证只在订单"确实从未完成态变为已取消"
+  // 的那一刻调用一次(先查旧状态再更新), 否则会重复回补。
+  // 只解开"因库存售罄"的标记: 回补前 sold_today>=备量 才算; 店家手动点的售罄(库存还有余)不动。
+  async function restoreStock(items) {
+    const byId = new Map();
+    (Array.isArray(items) ? items : []).forEach((it) => {
+      const id = parseInt(it && it.id);
+      if (!isNaN(id)) byId.set(id, (byId.get(id) || 0) + (parseInt(it.qty) || 1));
+    });
+    const applied = [];
+    for (const [id, qty] of byId) {
+      const r = await pool.query(
+        `UPDATE dishes SET sold_today = GREATEST(sold_today - $1, 0)
+         WHERE id = $2 AND daily_stock IS NOT NULL
+         RETURNING daily_stock, sold_today`,
+        [qty, id]
+      );
+      if (!r.rows.length) continue;
+      const d = r.rows[0];
+      const sold = parseInt(d.sold_today) || 0;
+      const stock = d.daily_stock === null || d.daily_stock === undefined ? null : parseInt(d.daily_stock);
+      const wasSoldOutByStock = stock !== null && sold + qty >= stock; // 回补前: 库存已卖满
+      const unSoldOut = wasSoldOutByStock && sold < stock;
+      if (unSoldOut) {
+        await pool.query('UPDATE dishes SET is_sold_out = FALSE WHERE id = $1 AND is_sold_out = TRUE', [id]);
+      }
+      applied.push({ id, soldToday: sold, dailyStock: stock, unSoldOut });
+    }
+    return applied;
+  }
   // 事务成功后同步内存 dishData: /api/dishes 的内存快照立即反映剩余与售罄
   function syncStockToMemory(applied) {
     for (const a of applied || []) {
@@ -122,6 +166,7 @@ function register(app, deps) {
       if (a.dailyStock !== null && a.dailyStock !== undefined) {
         mem.daily_stock = parseInt(a.dailyStock);
         if (a.soldOut) mem.is_sold_out = true;
+        if (a.unSoldOut) mem.is_sold_out = false; // 取消回补后解除"因库存售罄"
       }
     }
   }
@@ -223,8 +268,7 @@ function register(app, deps) {
       // F2 收尾(2026-10-16): 桌号格式服务端校验——只放行 1-30 号桌或"打包"
       if (tableNumber !== undefined && tableNumber !== null && tableNumber !== '') {
         const tn = String(tableNumber).trim();
-        const num = parseInt(tn, 10);
-        if (tn !== '打包' && (isNaN(num) || num < 1 || num > 30)) {
+        if (!isValidTableNo(tn)) {
           return res.status(400).json({ success: false, error: '桌号格式不正确（01-30 或"打包"）' });
         }
       }
@@ -353,6 +397,16 @@ function register(app, deps) {
           .status(400)
           .json({ success: false, error: '订单已' + (row.status === 'completed' ? '完成' : '取消') + '，不能加菜' });
       }
+      // 防重复提交: 命中则按成功返回(带 duplicate:true), 不重复加菜
+      const dedupeKey = orderId + ':' + JSON.stringify((Array.isArray(items) ? items : []).map((i) => [i && i.id, i && i.qty]).sort());
+      const dedupeExp = addDedupe.get(dedupeKey);
+      if (dedupeExp && dedupeExp > Date.now()) {
+        let its = row.items;
+        try { if (typeof its === 'string') its = JSON.parse(its); } catch (e) { its = []; }
+        return res.json({ success: true, message: '加菜成功', orderId, addedCount: items.length, totalPrice: row.total_price, dishCount: (its || []).length, duplicate: true });
+      }
+      addDedupe.set(dedupeKey, Date.now() + 10000);
+      if (addDedupe.size > 2000) for (const [k, v] of addDedupe) if (v <= Date.now()) addDedupe.delete(k);
       // 服务端重算加菜价格：按 dish id 查 DB，防止客户端篡改价格
       const recomputed = await recomputeOrderItems(pool, items);
       if (recomputed && recomputed.error) {
@@ -446,8 +500,7 @@ function register(app, deps) {
         return res.status(400).json({ success: false, error: '参数无效' });
       }
       // F2 收尾(2026-10-16): 桌号格式校验——只放行 1-30 号桌或"打包"
-      const tnNum = parseInt(String(tableNumber).trim(), 10);
-      if (tableNumber !== '打包' && (isNaN(tnNum) || tnNum < 1 || tnNum > 30)) {
+      if (!isValidTableNo(tableNumber)) {
         return res.status(400).json({ success: false, error: '桌号格式不正确（01-30 或"打包"）' });
       }
       // 归属校验：本人、管理员、或同桌（fromTable=订单当前桌号——游客下单后登录挪桌，旧桌号即凭证）
@@ -463,7 +516,9 @@ function register(app, deps) {
       if (own.rows.length === 0) {
         return res.status(400).json({ success: false, error: '订单不存在或无权操作' });
       }
-      const isOwner = own.rows[0].user_id === effectiveUserId;
+      // 游客不算'本人'(2026-12-01 修复): 游客订单 user_id='guest', 任何匿名请求的 effectiveUserId 也是 'guest',
+      // 此前人人都是'本人'——不知道原桌号也能把任意游客订单挪到别的桌。游客必须提供 fromTable=订单当前桌号
+      const isOwner = effectiveUserId !== 'guest' && own.rows[0].user_id === effectiveUserId;
       const isTableMatch =
         own.rows[0].table_number && fromTable && String(own.rows[0].table_number) === String(fromTable);
       if (!isAdmin && !isOwner && !isTableMatch) {
@@ -556,7 +611,16 @@ function register(app, deps) {
       if (elapsedSec > 60) {
         return res.status(400).json({ success: false, error: '已超过 60 秒自助取消时限，请联系服务员' });
       }
-      await pool.query("UPDATE orders SET status = 'cancelled' WHERE id = $1", [orderId]);
+      const cancelled = await pool.query(
+        "UPDATE orders SET status = 'cancelled' WHERE id = $1 AND status IN ('pending','confirmed') RETURNING items",
+        [orderId]
+      );
+      if (cancelled.rows.length) {
+        // 回补估清库存(2026-12-01): 带条件的 UPDATE 保证只在真正取消的那一刻回补一次
+        let its = cancelled.rows[0].items;
+        try { if (typeof its === 'string') its = JSON.parse(its); } catch (e) { its = []; }
+        syncStockToMemory(await restoreStock(its));
+      }
       logger.info(`自助取消: 订单 ${orderId} 由 ${effectiveUserId} 在下单 ${Math.round(elapsedSec)} 秒后取消`);
       res.json({ success: true, message: '订单已取消' });
     } catch (e) {
@@ -743,24 +807,28 @@ function register(app, deps) {
         return res.status(400).json({ success: false, error: '无效的订单ID' });
       }
       const { status } = req.body;
-      // 厨房操作允许管理员或订单所有者
+      // 管理员专属(2026-12-01 修复): 这是厨房看板用的出餐接口。此前"订单所有者"也能调——登录顾客
+      // 可以把自己的订单改成已完成白拿积分(实测 0→78 分), 甚至改成制作中/已完成让看板把单子撤掉。
+      // 顾客侧的自助操作只有 self-cancel(取消)和 rush(催菜), 不走这里。
+      if (!req.user || req.user.role !== 'admin') {
+        return res.status(403).json({ success: false, error: '仅限厨房/管理员操作' });
+      }
       const validStatuses = ['pending', 'confirmed', 'preparing', 'completed', 'cancelled'];
       if (!validStatuses.includes(status)) {
         return res.status(400).json({ success: false, error: '无效的状态' });
       }
       let result;
-      // 管理员可以更新任意订单，普通用户只能更新自己的订单
+      // 记下旧状态: 变为"已取消"且之前不是已取消时, 才回补估清库存(防重复回补)
       // 推进到 completed 时记完成时间（厨房"当日已完成"归档用；重复完成/回退不覆盖已有值）
-      if (req.user.role === 'admin') {
-        result = await pool.query(
-          "UPDATE orders SET status = $1::text, completed_at = CASE WHEN $1::text = 'completed' AND completed_at IS NULL THEN NOW() ELSE completed_at END WHERE id = $2",
-          [status, orderId]
-        );
-      } else {
-        result = await pool.query(
-          "UPDATE orders SET status = $1::text, completed_at = CASE WHEN $1::text = 'completed' AND completed_at IS NULL THEN NOW() ELSE completed_at END WHERE id = $2 AND user_id = $3::text",
-          [status, orderId, req.user.username]
-        );
+      const before = await pool.query('SELECT status, items FROM orders WHERE id=$1', [orderId]);
+      result = await pool.query(
+        "UPDATE orders SET status = $1::text, completed_at = CASE WHEN $1::text = 'completed' AND completed_at IS NULL THEN NOW() ELSE completed_at END WHERE id = $2",
+        [status, orderId]
+      );
+      if (result.rowCount > 0 && status === 'cancelled' && before.rows[0] && before.rows[0].status !== 'cancelled') {
+        let its = before.rows[0].items;
+        try { if (typeof its === 'string') its = JSON.parse(its); } catch (e) { its = []; }
+        syncStockToMemory(await restoreStock(its));
       }
       if (result.rowCount === 0) {
         return res.status(404).json({ success: false, error: '订单不存在或无权限' });
