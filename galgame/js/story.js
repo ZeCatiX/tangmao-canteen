@@ -114,7 +114,7 @@ function planHtml(ppl, budget) {
     for (const it of p.items) { sum += it[1]; rows += planRow(it); }
     sum += rice[1] * ppl + tea[1] * ppl;
     rows += planRow([rice[0] + "×" + ppl, rice[1] * ppl]) + planRow([tea[0] + "×" + ppl, tea[1] * ppl]);
-    html += "<h3>" + p.name + "<span style='float:right;font-size:12px;color:#f3e6c899'>" + p.note + "</span></h3>" +
+    html += '<h3 class="plan-h"><span class="plan-name">' + p.name + '</span><span class="plan-note">' + p.note + "</span></h3>" +
       // 是否在预算内按实际合计判断：方案二、三在 300 元档本来就超，不能一律盖"预算内"的章
       '<div class="plan-row">' + rows + '</div><div class="plan-total' + (sum <= budget ? "" : " over") + '">合计 ' + sum + " 元" +
       (sum <= budget ? "（预算内 ✔）" : "（超出预算 " + (sum - budget) + " 元）") + "</div>";
@@ -136,7 +136,7 @@ function profileHtml(spice) {
 function promoHtml() {
   return (
     '<div style="display:flex;gap:12px;align-items:center;margin:2px 0 10px">' +
-    '<img src="images/chara_smile.webp?v=251027m" alt="唐猫" style="width:74px;height:74px;object-fit:cover;object-position:top;border-radius:50%;border:2px solid rgba(217,178,106,.5);flex:none">' +
+    '<img src="images/chara_smile.webp?v=251027p" alt="唐猫" style="width:74px;height:74px;object-fit:cover;object-position:top;border-radius:50%;border:2px solid rgba(217,178,106,.5);flex:none">' +
     '<div style="flex:1;background:rgba(217,178,106,.10);border:1px solid rgba(217,178,106,.35);border-radius:12px;padding:10px 12px;line-height:1.7">「客人要走了吗……走之前，本喵再啰嗦几句。这家店你逛了一晚上，但有几件事，得本喵亲口说才算数。」</div>' +
     '</div>' +
     '<h3>🏮 这家店</h3>' +

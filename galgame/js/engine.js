@@ -54,7 +54,7 @@
       $("#sprites").appendChild(el);
     }
     if (who === "catgirl") el.innerHTML = ART.catGirl(expr || "normal");
-    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027m" alt="唐猫（白猫）" draggable="false">';
+    else el.innerHTML = '<img class="chara-img" src="images/cat_mascot.webp?v=251027p" alt="唐猫（白猫）" draggable="false">';
     el.style.width = "clamp(220px, 60vmin, 400px)";
     state.sprites[who] = { expr: expr || "normal", pos: pos || "center" };
     requestAnimationFrame(() => { el.className = "sprite pos-" + (pos || "center") + " breathe"; });
@@ -332,7 +332,7 @@
         '<div class="bg-meter' + (over ? " over" : "") + '"><span>预算 ' + G.limit + ' 元</span><b class="' + (over ? "red" : "gold") + '">已选 ' + used + " 元</b></div>" +
         (over ? '<p class="bg-warn">⚠ 超出预算了——先去掉一道吧！</p>' : "") +
         '<h3>候选菜品（点选加入 / 再点移除）</h3><div class="bg-list">' + G.candidates.map(pillBtn).join("") + '</div>' +
-        '<h3>本桌 · ' + sel.length + ' 道' + (G.need.length ? '（还差：' + G.need.filter((n) => sel.filter((s) => s.tag === n.tag).length < n.min).map((n) => n.tag + "×" + (n.min - sel.filter((s) => s.tag === n.tag).length)).join("、") + "）" : "") + '</h3>' +
+        '<h3>本桌 · ' + sel.length + ' 道' + (G.need.filter((n) => sel.filter((s) => s.tag === n.tag).length < n.min).length ? '（还差：' + G.need.filter((n) => sel.filter((s) => s.tag === n.tag).length < n.min).map((n) => n.tag + "×" + (n.min - sel.filter((s) => s.tag === n.tag).length)).join("、") + "）" : "") + '</h3>' +
         '<div class="bg-list">' + (sel.length ? sel.map(pillBtn).join("") : '<span class="bg-empty">（还没选菜）</span>') + '</div>' +
         '<div class="bg-actions"><button class="oc-close bg-reset">全部重选</button>' +
         '<button class="oc-close bg-done"' + (!enough || over ? " disabled" : "") + '>就这一桌了</button></div></div>',
@@ -530,8 +530,8 @@
   // wide=true 用于横版剧情CG：格子更宽，一排少放几张，画面看得清
   function galGrid(items, wide) {
     return '<div class="gal-grid' + (wide ? " is-cg" : "") + '">' + items.map(g =>
-      '<figure class="gal-item" data-src="' + g.src + '?v=251027m" data-cap="' + g.cap + '">' +
-      '<img src="' + g.src + '?v=251027m" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
+      '<figure class="gal-item" data-src="' + g.src + '?v=251027p" data-cap="' + g.cap + '">' +
+      '<img src="' + g.src + '?v=251027p" alt="" loading="lazy"><figcaption>' + g.cap + '</figcaption></figure>'
     ).join("") + '</div>';
   }
   function showGallery() {
@@ -660,7 +660,7 @@
 
   /* ---------- 启动 ---------- */
   function boot() {
-    window.__GALGAME_VER = "251027m";
+    window.__GALGAME_VER = "251027p";
     $("#title-bg").innerHTML = ART.titleBg();
     bind();
     refreshTitle();
